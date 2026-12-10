@@ -26,6 +26,9 @@ const STRINGS = {
   // Form Fields & Labels
   formTitleAdd: "မှတ်တမ်းအသစ် ထည့်သွင်းခြင်း",
   formTitleEdit: "မှတ်တမ်း အချက်အလက် ပြင်ဆင်ခြင်း",
+  toggleOpenForm: "ဖွင့်မည်",
+  toggleCloseForm: "ပိတ်မည်",
+  formClickToOpen: "စာရင်းအသစ် ထည့်သွင်းရန် ဖွင့်ပါ",
   recordNo: "အမှတ်စဉ်",
   startDatetime: "မီးတင် ရက်",
   endDatetime: "ဖိုပိတ် ရက်",
