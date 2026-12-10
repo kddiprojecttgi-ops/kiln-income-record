@@ -367,7 +367,7 @@ function renderApp() {
               <span id="calc-lime-price-out" class="font-bold text-amber-700 text-sm">0.00</span>
             </div>
             <div>
-              <span id="calc-collect-label" class="text-slate-500 block">${STRINGS.calculatedCollectAmount} (TBH)</span>
+              <span id="calc-collect-label" class="text-slate-500 block">${STRINGS.calculatedCollectAmount}</span>
               <span id="calc-collect-out" class="font-bold text-emerald-700 text-sm">0.00</span>
             </div>
           </div>
@@ -592,8 +592,8 @@ function calculateValues() {
   if (elWood) elWood.textContent = formatNumber(calcWood);
   if (elTotalMmK) elTotalMmK.textContent = formatNumber(calcTotalMmK);
   if (elLimePrice) elLimePrice.textContent = formatNumber(calcLimePriceTBH);
-  if (elCollect) elCollect.textContent = formatNumber(calcCollectAmount) + " TBH";
-  if (elCollectLabel) elCollectLabel.textContent = `${STRINGS.calculatedCollectAmount} (TBH)`;
+  if (elCollect) elCollect.textContent = formatNumber(calcCollectAmount);
+  if (elCollectLabel) elCollectLabel.textContent = STRINGS.calculatedCollectAmount;
 
   return {
     calcWorker,
