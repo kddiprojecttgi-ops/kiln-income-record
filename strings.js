@@ -6,12 +6,12 @@
 const STRINGS = {
   appTitle: "ဝင်ငွေစာရင်း",
   appSubtitle: "",
-  dbStatusLabel: "Database ချိတ်ဆက်မှု အခြေအနေ:",
+  dbStatusLabel: "Database status:",
   
   // Navigation & Actions
   addNewRecord: "မှတ်တမ်းသစ် ထည့်မည်",
   viewRecords: "စာရင်းအားလုံး ကြည့်ရန်",
-  sqlSetupGuide: "Supabase SQL Setup လမ်းညွှန်",
+  sqlSetupGuide: "Supabase SQL Setup",
   refresh: "အသစ်ပြန်လုပ်ရန်",
   searchPlaceholder: "မှတ်တမ်းများ ရှာဖွေရန် (အမှတ်စဉ်၊ မှတ်ချက်...)",
   filterAll: "အားလုံး",
@@ -26,9 +26,9 @@ const STRINGS = {
   // Form Fields & Labels
   formTitleAdd: "မှတ်တမ်းအသစ် ထည့်သွင်းခြင်း",
   formTitleEdit: "မှတ်တမ်း အချက်အလက် ပြင်ဆင်ခြင်း",
-  recordNo: "အမှတ်စဉ် (No)",
-  startDatetime: "စရက် (စတင်ရက်စွဲနှင့် အချိန်)",
-  endDatetime: "ပိတ်ရက် (ပြီးဆုံးရက်စွဲနှင့် အချိန်)",
+  recordNo: "အမှတ်စဉ်",
+  startDatetime: "မီးတင် ရက်",
+  endDatetime: "ဖိုပိတ် ရက်",
   limeStartDate: "ထုံးထုတ်ရက် မှ",
   limeEndDate: "ထိ",
   limeQuantity: "စုစုပေါင်း ထုံးစီးရေ",
@@ -40,23 +40,23 @@ const STRINGS = {
   furnaceFee: "ဖိုဆရာခ",
   limePrice: "ထုံးဈေး",
   exchangeRate: "ငွေလဲဈေး",
-  kyatAmount: "ကျပ်ငွေ (ချန်လှပ်နိုင်သည်)",
+  kyatAmount: "ကျပ်ငွေ",
   formTotalMmK: "စုစုပေါင်း ကျပ်ငွေ (MMK)",
   formTotalLimePrice: "စုစုပေါင်း ထုံးဖိုး (TBH)",
   formCollectAmount: "Collect Amount (TBH)",
   note: "မှတ်ချက်",
 
   // Form Buttons
-  saveButton: "မှတ်တမ်း သိမ်းဆည်းမည်",
+  saveButton: "သိမ်းဆည်းမည်",
   updateButton: "မှတ်တမ်း ပြင်ဆင်မည်",
   cancelButton: "ပယ်ဖျက်မည်",
-  clearButton: "ဖောင်ရှင်းလင်းမည်",
+  clearButton: "ရှင်းလင်းမည်",
 
   // Calculated Fields Labels
   calculatedWorker: "လုပ်သားခ (တွက်ချက်ပြီး)",
   calculatedStone: "ကျောက်ဖိုး (တွက်ချက်ပြီး)",
   calculatedWood: "ထင်းဖိုး (တွက်ချက်ပြီး)",
-  calculatedTotalMmK: "စုစုပေါင်း (MMK)",
+  calculatedTotalMmK: "စုစုပေါင်း ကုန်ကျငွေ (MMK)",
   calculatedLimePriceTBH: "ထုံးဖိုး (TBH)",
   calculatedCollectAmount: "Collect Amount (TBH)",
 
@@ -64,7 +64,7 @@ const STRINGS = {
   viewDetails: "အသေးစိတ်ကြည့်ရန်",
   editRecord: "ပြင်ဆင်ရန်",
   deleteRecord: "ဖျက်ရန်",
-  dateRangeLabel: "ထုံးထုတ်ရက် မှ ... ထိ",
+  dateRangeLabel: "ထုံးထုတ်ရက်",
 
   // Modals & Dialogs
   detailModalTitle: "မှတ်တမ်း အသေးစိတ် အချက်အလက်",
@@ -98,7 +98,7 @@ const STRINGS = {
   noRecords: "မှတ်တမ်း မရှိသေးပါ။ အထက်ပါဖောင်တွင် မှတ်တမ်းသစ် ထည့်သွင်းပါ။",
   
   // Connection Status
-  supabaseConnected: "Supabase ချိတ်ဆက်ပြီး",
+  supabaseConnected: "Supabase Connected",
   supabaseTableMissing: "Supabase ဇယားမရှိသေးပါ (Local မုဒ်ဖြင့် အလုပ်လုပ်နေသည်)",
 
   // SQL Script
