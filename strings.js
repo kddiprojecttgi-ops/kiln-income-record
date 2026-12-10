@@ -1,0 +1,154 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+const STRINGS = {
+  appTitle: "ဝင်ငွေစာရင်း",
+  appSubtitle: "",
+  dbStatusLabel: "Database ချိတ်ဆက်မှု အခြေအနေ:",
+  
+  // Navigation & Actions
+  addNewRecord: "မှတ်တမ်းသစ် ထည့်မည်",
+  viewRecords: "စာရင်းအားလုံး ကြည့်ရန်",
+  sqlSetupGuide: "Supabase SQL Setup လမ်းညွှန်",
+  refresh: "အသစ်ပြန်လုပ်ရန်",
+  searchPlaceholder: "မှတ်တမ်းများ ရှာဖွေရန် (အမှတ်စဉ်၊ မှတ်ချက်...)",
+  filterAll: "အားလုံး",
+  
+  // Dashboard Summary Cards
+  summaryTotalRecords: "စုစုပေါင်း မှတ်တမ်း",
+  summaryTotalLimeQty: "စုစုပေါင်း ထုံးစီးရေ",
+  summaryTotalMmK: "စုစုပေါင်း ကျပ်ငွေ (MMK)",
+  summaryTotalLimePrice: "စုစုပေါင်း ထုံးဖိုး (TBH)",
+  summaryTotalCollect: "အသားတင်ဝင်ငွေ",
+
+  // Form Fields & Labels
+  formTitleAdd: "မှတ်တမ်းအသစ် ထည့်သွင်းခြင်း",
+  formTitleEdit: "မှတ်တမ်း အချက်အလက် ပြင်ဆင်ခြင်း",
+  recordNo: "အမှတ်စဉ် (No)",
+  startDatetime: "စရက် (စတင်ရက်စွဲနှင့် အချိန်)",
+  endDatetime: "ပိတ်ရက် (ပြီးဆုံးရက်စွဲနှင့် အချိန်)",
+  limeStartDate: "ထုံးထုတ်ရက် မှ",
+  limeEndDate: "ထိ",
+  limeQuantity: "စုစုပေါင်း ထုံးစီးရေ",
+  workerRate: "လုပ်သားခ",
+  stoneRate: "ကျောက်ဖိုး",
+  stoneQuantity: "ကျောက်စီးရေ",
+  woodRate: "ထင်းဖိုး",
+  woodQuantity: "ထင်းစီးရေ",
+  furnaceFee: "ဖိုဆရာခ",
+  limePrice: "ထုံးဈေး",
+  exchangeRate: "ငွေလဲဈေး",
+  kyatAmount: "ကျပ်ငွေ (ချန်လှပ်နိုင်သည်)",
+  formTotalMmK: "စုစုပေါင်း ကျပ်ငွေ (MMK)",
+  formTotalLimePrice: "စုစုပေါင်း ထုံးဖိုး (TBH)",
+  formCollectAmount: "Collect Amount (TBH)",
+  note: "မှတ်ချက်",
+
+  // Form Buttons
+  saveButton: "မှတ်တမ်း သိမ်းဆည်းမည်",
+  updateButton: "မှတ်တမ်း ပြင်ဆင်မည်",
+  cancelButton: "ပယ်ဖျက်မည်",
+  clearButton: "ဖောင်ရှင်းလင်းမည်",
+
+  // Calculated Fields Labels
+  calculatedWorker: "လုပ်သားခ (တွက်ချက်ပြီး)",
+  calculatedStone: "ကျောက်ဖိုး (တွက်ချက်ပြီး)",
+  calculatedWood: "ထင်းဖိုး (တွက်ချက်ပြီး)",
+  calculatedTotalMmK: "စုစုပေါင်း (MMK)",
+  calculatedLimePriceTBH: "ထုံးဖိုး (TBH)",
+  calculatedCollectAmount: "Collect Amount (TBH)",
+
+  // Card Labels & Actions
+  viewDetails: "အသေးစိတ်ကြည့်ရန်",
+  editRecord: "ပြင်ဆင်ရန်",
+  deleteRecord: "ဖျက်ရန်",
+  dateRangeLabel: "ထုံးထုတ်ရက် မှ ... ထိ",
+
+  // Modals & Dialogs
+  detailModalTitle: "မှတ်တမ်း အသေးစိတ် အချက်အလက်",
+  deleteConfirmTitle: "မှတ်တမ်း ဖျက်ရန် အတည်ပြုခြင်း",
+  deleteConfirmMsg: "ဤမှတ်တမ်းကို အမှန်တကယ် ဖျက်လိုပါသလား? ဖျက်ပြီးပါက ပြန်၍မရနိုင်ပါ။",
+  close: "ပိတ်မည်",
+  confirmDelete: "ဖျက်မည်",
+
+  // Supabase Table Not Found Banner
+  tableNotFoundTitle: "Supabase Database တွင် 'income_records' ဇယား မရှိသေးပါ",
+  tableNotFoundDesc: "သင်၏ Supabase ပရောဂျက် (dpieotagixxxxsdwwxud) တွင် 'income_records' ဇယားကို မဖန်တီးရသေးပါ။ အောက်ပါ 'SQL Setup လမ်းညွှန်' ခလုတ်ကို နှိပ်ပြီး SQL script ကို Supabase SQL Editor တွင် Run ပေးပါ။ ထိုအတောအတွင်း ဒေတာများကို သင့် browser တွင် စမ်းသပ်ထည့်သွင်း အသုံးပြုနိုင်ပါသည်။",
+  openSqlGuideBtn: "SQL Setup လမ်းညွှန် ဖွင့်ရန်",
+
+  // SQL Setup Modal
+  sqlModalTitle: "Supabase SQL Setup & Configuration",
+  sqlModalDesc: "Supabase Dashboard (https://supabase.com/dashboard) သို့ သွား၍ SQL Editor တွင် အောက်ပါ SQL ကို ထည့်သွင်းပြီး 'RUN' ခလုတ်ကို နှိပ်ပါ-",
+  copySql: "SQL Script အားလုံး ကူးယူမည်",
+  sqlCopied: "SQL Script ကို ကူးယူပြီးပါပြီ! Supabase SQL Editor တွင် Run ပါ။",
+
+  // Toasts & Messages
+  successSave: "မှတ်တမ်းကို အောင်မြင်စွာ သိမ်းဆည်းပြီးပါပြီ။",
+  successSaveLocal: "မှတ်တမ်းကို browser တွင် သိမ်းဆည်းပြီးပါပြီ (Supabase တွင် income_records ဇယားဖန်တီးပြီးပါက အလိုအလျောက် sync လုပ်ပါမည်)။",
+  successUpdate: "မှတ်တမ်းကို အောင်မြင်စွာ ပြင်ဆင်ပြီးပါပြီ။",
+  successDelete: "မှတ်တမ်းကို အောင်မြင်စွာ ဖျက်လိုက်ပါပြီ။",
+  errorGeneric: "မှားယွင်းမှု ရှိနေပါသည်။ ကျေးဇူးပြု၍ ထပ်မံကြိုးစားပါ။",
+  errorRequired: "လိုအပ်သော အချက်အလက်များကို ဖြည့်စွက်ပါ။",
+  errorExchangeRate: "ငွေလဲဈေးသည် သုညထက် ကြီးရပါမည်။",
+  errorNegativeKyat: "ကျပ်ငွေသည် သုည သို့မဟုတ် အပေါင်းကိန်း ဖြစ်ရပါမည်။",
+  exchangeRateInvalidHint: "ငွေလဲဈေးသည် သုညထက် ကြီးရပါမည်",
+  loading: "ဒေတာများ ရယူနေပါသည်...",
+  noRecords: "မှတ်တမ်း မရှိသေးပါ။ အထက်ပါဖောင်တွင် မှတ်တမ်းသစ် ထည့်သွင်းပါ။",
+  
+  // Connection Status
+  supabaseConnected: "Supabase ချိတ်ဆက်ပြီး",
+  supabaseTableMissing: "Supabase ဇယားမရှိသေးပါ (Local မုဒ်ဖြင့် အလုပ်လုပ်နေသည်)",
+
+  // SQL Script
+  sqlScriptContent: `-- ========================================================
+-- SUPABASE POSTGRESQL SETUP SCRIPT FOR INCOME RECORDS
+-- Run this in Supabase Dashboard -> SQL Editor -> New query -> Run
+-- ========================================================
+
+-- 1. Create table income_records
+CREATE TABLE IF NOT EXISTS public.income_records (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    record_no BIGINT NOT NULL,
+    start_datetime TIMESTAMPTZ,
+    end_datetime TIMESTAMPTZ,
+    lime_start_date DATE,
+    lime_end_date DATE,
+    lime_quantity NUMERIC DEFAULT 0,
+    worker_rate NUMERIC DEFAULT 0,
+    stone_rate NUMERIC DEFAULT 0,
+    stone_quantity NUMERIC DEFAULT 0,
+    wood_rate NUMERIC DEFAULT 0,
+    wood_quantity NUMERIC DEFAULT 0,
+    furnace_fee NUMERIC DEFAULT 0,
+    lime_price NUMERIC DEFAULT 0,
+    exchange_rate NUMERIC DEFAULT 0,
+    kyat_amount NUMERIC,
+    note TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 2. Create index for fast lookups
+CREATE INDEX IF NOT EXISTS idx_income_records_record_no ON public.income_records(record_no);
+CREATE INDEX IF NOT EXISTS idx_income_records_created_at ON public.income_records(created_at DESC);
+
+-- 3. Enable Row Level Security (RLS)
+ALTER TABLE public.income_records ENABLE ROW LEVEL SECURITY;
+
+-- 4. Enable public read and write access for anon & authenticated users
+DROP POLICY IF EXISTS "Enable all access for anon" ON public.income_records;
+CREATE POLICY "Enable all access for anon" 
+ON public.income_records 
+FOR ALL 
+TO anon, authenticated
+USING (true) 
+WITH CHECK (true);
+
+-- 5. Grant permissions to anon and authenticated roles
+GRANT ALL ON TABLE public.income_records TO anon;
+GRANT ALL ON TABLE public.income_records TO authenticated;
+GRANT ALL ON TABLE public.income_records TO service_role;
+`
+};

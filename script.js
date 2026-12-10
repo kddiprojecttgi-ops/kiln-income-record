@@ -1,0 +1,1289 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+// Global Application State
+let records = [];
+let editingId = null;
+let currentDeletingId = null;
+let isSupabaseTableMissing = false;
+
+const LOCAL_STORAGE_KEY = 'income_records_local_cache';
+
+// Load initial local cache if available
+function getLocalRecords() {
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveLocalRecords(list) {
+  try {
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(list));
+  } catch (e) {
+    console.warn("Local storage write failed:", e);
+  }
+}
+
+// Helper: Format Date & Time to exact 20-Jan-2026 00:00 format
+function formatDateTime(dateInput) {
+  if (!dateInput) return "-";
+  const date = new Date(dateInput);
+  if (isNaN(date.getTime())) return dateInput;
+
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = months[date.getMonth()];
+  const year = date.getFullYear();
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+
+  return `${day}-${month}-${year} ${hours}:${minutes}`;
+}
+
+// Helper: Format Date only to exact 20-Jan-2026 format (avoiding timezone offset shift)
+function formatDate(dateInput) {
+  if (!dateInput) return "-";
+  if (typeof dateInput === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateInput)) {
+    const [y, m, d] = dateInput.split('-');
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const month = months[parseInt(m, 10) - 1];
+    return `${d}-${month}-${y}`;
+  }
+  const date = new Date(dateInput);
+  if (isNaN(date.getTime())) return dateInput;
+
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = months[date.getMonth()];
+  const year = date.getFullYear();
+
+  return `${day}-${month}-${year}`;
+}
+
+// Helper: Format Number with commas and up to 2 decimal places
+function formatNumber(num, decimals = 2) {
+  if (num === null || num === undefined || isNaN(num)) return "0";
+  const n = parseFloat(num);
+  return n.toLocaleString('en-US', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: decimals
+  });
+}
+
+// Toast Notification
+function showToast(message, type = 'success') {
+  const container = document.getElementById('toast-container');
+  if (!container) return;
+
+  const toast = document.createElement('div');
+  toast.className = `toast-enter flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-white font-medium text-sm transition-all duration-300 pointer-events-auto ${
+    type === 'success' ? 'bg-emerald-600' : type === 'error' ? 'bg-rose-600' : 'bg-blue-600'
+  }`;
+  
+  const icon = document.createElement('i');
+  icon.className = type === 'success' ? 'fa-solid fa-circle-check text-lg' : type === 'error' ? 'fa-solid fa-circle-exclamation text-lg' : 'fa-solid fa-circle-info text-lg';
+  
+  const text = document.createElement('span');
+  text.textContent = message;
+
+  toast.appendChild(icon);
+  toast.appendChild(text);
+  container.appendChild(toast);
+
+  setTimeout(() => {
+    toast.style.opacity = '0';
+    toast.style.transform = 'translateY(1rem)';
+    setTimeout(() => toast.remove(), 300);
+  }, 4000);
+}
+
+// Render Main App UI Structure
+function renderApp() {
+  const app = document.getElementById('app');
+  if (!app) return;
+
+  app.innerHTML = `
+    <!-- Header / Navbar (Non-sticky: scrolls naturally with page) -->
+    <header class="bg-white border-b border-slate-200 shadow-xs">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-md shadow-blue-500/20">
+            <i class="fa-solid fa-calculator text-xl"></i>
+          </div>
+          <div>
+            <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">${STRINGS.appTitle}</h1>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 sm:gap-3">
+          <button id="btn-sql-guide" class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition flex items-center gap-2">
+            <i class="fa-solid fa-database text-blue-600"></i>
+            <span class="hidden sm:inline">${STRINGS.sqlSetupGuide}</span>
+          </button>
+          <button id="btn-refresh" class="px-3 py-2 text-xs sm:text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition shadow-xs flex items-center gap-2">
+            <i class="fa-solid fa-rotate"></i>
+            <span class="hidden sm:inline">${STRINGS.refresh}</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Database Connection Status Bar under Header -->
+    <div class="bg-slate-100 border-b border-slate-200 py-2 px-4 sm:px-6 lg:px-8">
+      <div class="max-w-7xl mx-auto flex items-center justify-between text-xs">
+        <div class="flex items-center gap-2">
+          <span class="text-slate-600 font-medium">${STRINGS.dbStatusLabel}</span>
+          <span id="connection-status-pill" class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            ${STRINGS.supabaseConnected}
+          </span>
+        </div>
+        <div class="flex items-center gap-2 text-slate-500 text-xs">
+          <span class="hidden sm:inline text-slate-400">Supabase Cloud PostgreSQL</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex-1 w-full space-y-6">
+      
+      <!-- Supabase Setup Required Alert Banner (Shows if income_records table is missing in Supabase) -->
+      <div id="banner-table-missing" class="hidden bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300 rounded-2xl p-5 shadow-xs">
+        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div class="flex items-start gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-sm mt-0.5">
+              <i class="fa-solid fa-triangle-exclamation text-lg"></i>
+            </div>
+            <div>
+              <h3 class="font-bold text-amber-900 text-sm sm:text-base">${STRINGS.tableNotFoundTitle}</h3>
+              <p class="text-xs text-amber-800/90 mt-1 leading-relaxed max-w-3xl">${STRINGS.tableNotFoundDesc}</p>
+            </div>
+          </div>
+          <button onclick="openSqlModal()" class="px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-semibold rounded-xl text-xs sm:text-sm transition shadow-sm shrink-0 flex items-center gap-2">
+            <i class="fa-solid fa-terminal"></i>
+            ${STRINGS.openSqlGuideBtn}
+          </button>
+        </div>
+      </div>
+
+      <!-- Dashboard Summary Cards (Selected cards hidden from UI per user request) -->
+      <section class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <!-- 1. Total Records -->
+        <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-xs flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">${STRINGS.summaryTotalRecords}</p>
+            <h3 id="stat-total-records" class="text-2xl font-bold text-slate-900 mt-1">0</h3>
+          </div>
+          <div class="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+            <i class="fa-solid fa-file-lines text-xl"></i>
+          </div>
+        </div>
+
+        <!-- Hidden summary elements to preserve DOM element references for updateDashboardSummaries -->
+        <div class="hidden">
+          <span id="stat-total-lime-qty">0</span>
+          <span id="stat-total-mmk">0</span>
+          <span id="stat-total-lime-price">0</span>
+        </div>
+
+        <!-- 2. Total Collect Amount -->
+        <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-xs flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">${STRINGS.summaryTotalCollect}</p>
+            <h3 id="stat-total-collect" class="text-xl sm:text-2xl font-bold text-slate-900 mt-1">0</h3>
+          </div>
+          <div class="w-12 h-12 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center">
+            <i class="fa-solid fa-hand-holding-dollar text-xl"></i>
+          </div>
+        </div>
+      </section>
+
+      <!-- Add / Edit Record Form Card -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="bg-slate-50 px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <i class="fa-solid fa-pen-to-square text-blue-600"></i>
+            <h2 id="form-section-title" class="font-bold text-slate-900">${STRINGS.formTitleAdd}</h2>
+          </div>
+        </div>
+
+        <form id="income-form" class="p-6 space-y-6">
+          <div class="max-w-2xl mx-auto space-y-2.5">
+            
+            <!-- 1. No -->
+            <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
+              <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.recordNo}</label>
+              <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
+                <input type="number" id="field-record-no" readonly class="block w-full h-[42px] px-3.5 py-2 bg-slate-100 border border-slate-300 rounded-xl text-slate-700 font-semibold text-sm cursor-not-allowed box-border text-right" />
+              </div>
+            </div>
+
+            <!-- 2. စရက် -->
+            <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
+              <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.startDatetime} <span class="text-rose-500">*</span></label>
+              <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
+                <input type="datetime-local" id="field-start-datetime" required class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border" />
+              </div>
+            </div>
+
+            <!-- 3. ပိတ်ရက် -->
+            <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
+              <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.endDatetime} <span class="text-rose-500">*</span></label>
+              <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
+                <input type="datetime-local" id="field-end-datetime" required class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border" />
+              </div>
+            </div>
+
+            <!-- 4. ထုံးထုတ်ရက် မှ -->
+            <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
+              <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.limeStartDate}</label>
+              <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
+                <input type="date" id="field-lime-start-date" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border" />
+              </div>
+            </div>
+
+            <!-- 5. ထိ -->
+            <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
+              <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.limeEndDate}</label>
+              <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
+                <input type="date" id="field-lime-end-date" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border" />
+              </div>
+            </div>
+
+            <!-- 6. စုစုပေါင်း ထုံးစီးရေ -->
+            <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
+              <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.limeQuantity} <span class="text-rose-500">*</span></label>
+              <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
+                <input type="number" id="field-lime-quantity" step="1" min="0" required placeholder="0" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+              </div>
+            </div>
+
+            <!-- 7. လုပ်သားခ -->
+            <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
+              <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.workerRate} <span class="text-rose-500">*</span></label>
+              <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
+                <input type="number" id="field-worker-rate" step="any" min="0" required placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+              </div>
+            </div>
+
+            <!-- 8. ကျောက်ဖိုး -->
+            <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
+              <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.stoneRate} <span class="text-rose-500">*</span></label>
+              <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
+                <input type="number" id="field-stone-rate" step="any" min="0" required placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+              </div>
+            </div>
+
+            <!-- 9. ကျောက်စီးရေ -->
+            <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
+              <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.stoneQuantity} <span class="text-rose-500">*</span></label>
+              <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
+                <input type="number" id="field-stone-quantity" step="1" min="0" required placeholder="0" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+              </div>
+            </div>
+
+            <!-- 10. ထင်းဖိုး -->
+            <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
+              <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.woodRate} <span class="text-rose-500">*</span></label>
+              <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
+                <input type="number" id="field-wood-rate" step="any" min="0" required placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+              </div>
+            </div>
+
+            <!-- 11. ထင်းစီးရေ -->
+            <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
+              <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.woodQuantity} <span class="text-rose-500">*</span></label>
+              <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
+                <input type="number" id="field-wood-quantity" step="1" min="0" required placeholder="0" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+              </div>
+            </div>
+
+            <!-- 12. ဖိုဆရာခ -->
+            <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
+              <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.furnaceFee} <span class="text-rose-500">*</span></label>
+              <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
+                <input type="number" id="field-furnace-fee" step="any" min="0" required placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+              </div>
+            </div>
+
+            <!-- 13. ထုံးဈေး -->
+            <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
+              <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.limePrice} <span class="text-rose-500">*</span></label>
+              <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
+                <input type="number" id="field-lime-price" step="any" min="0" required placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+              </div>
+            </div>
+
+            <!-- 14. ငွေလဲဈေး -->
+            <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
+              <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.exchangeRate} <span class="text-rose-500">*</span></label>
+              <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
+                <input type="number" id="field-exchange-rate" step="any" min="0" required placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+              </div>
+            </div>
+
+            <!-- 15. ကျပ်ငွေ -->
+            <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
+              <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.kyatAmount}</label>
+              <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
+                <input type="number" id="field-kyat-amount" step="any" placeholder="ချန်လှပ်နိုင်သည်" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+              </div>
+            </div>
+
+            <!-- 16. မှတ်ချက် -->
+            <div class="flex items-start justify-between gap-4 py-2">
+              <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left pt-2 shrink-0">${STRINGS.note}</label>
+              <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
+                <textarea id="field-note" rows="2" placeholder="မှတ်ချက် ရေးရန်..." class="block w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border"></textarea>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- Live Calculation Preview Box -->
+          <div class="max-w-2xl mx-auto bg-blue-50/70 border border-blue-200 rounded-xl p-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 text-xs">
+            <div>
+              <span class="text-slate-500 block">${STRINGS.calculatedWorker}</span>
+              <span id="calc-worker-out" class="font-bold text-slate-900 text-sm">0.00</span>
+            </div>
+            <div>
+              <span class="text-slate-500 block">${STRINGS.calculatedStone}</span>
+              <span id="calc-stone-out" class="font-bold text-slate-900 text-sm">0.00</span>
+            </div>
+            <div>
+              <span class="text-slate-500 block">${STRINGS.calculatedWood}</span>
+              <span id="calc-wood-out" class="font-bold text-slate-900 text-sm">0.00</span>
+            </div>
+            <div>
+              <span class="text-slate-500 block">${STRINGS.calculatedTotalMmK}</span>
+              <span id="calc-total-mmk-out" class="font-bold text-blue-700 text-sm">0.00</span>
+            </div>
+            <div>
+              <span class="text-slate-500 block">${STRINGS.calculatedLimePriceTBH}</span>
+              <span id="calc-lime-price-out" class="font-bold text-amber-700 text-sm">0.00</span>
+            </div>
+            <div>
+              <span id="calc-collect-label" class="text-slate-500 block">${STRINGS.calculatedCollectAmount} (TBH)</span>
+              <span id="calc-collect-out" class="font-bold text-emerald-700 text-sm">0.00</span>
+            </div>
+          </div>
+
+          <!-- Form Buttons -->
+          <div class="max-w-2xl mx-auto flex items-center justify-end gap-3 pt-2">
+            <button type="button" id="btn-clear" class="px-5 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
+              ${STRINGS.clearButton}
+            </button>
+            <button type="button" id="btn-cancel" class="hidden px-5 py-2.5 text-sm font-medium text-slate-700 bg-slate-200 hover:bg-slate-300 rounded-xl transition">
+              ${STRINGS.cancelButton}
+            </button>
+            <button type="submit" id="btn-submit" class="px-6 py-2.5 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition shadow-md shadow-blue-500/20 flex items-center gap-2">
+              <i class="fa-solid fa-floppy-disk"></i>
+              <span id="submit-btn-text">${STRINGS.saveButton}</span>
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Records Section -->
+      <section class="space-y-4">
+        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div class="flex items-center gap-2">
+            <i class="fa-solid fa-list text-blue-600"></i>
+            <h2 class="font-bold text-slate-900 text-lg">ဝင်ငွေ မှတ်တမ်းများ</h2>
+            <span id="records-count-badge" class="ml-2 px-2.5 py-0.5 text-xs font-semibold bg-slate-200 text-slate-700 rounded-full">0</span>
+          </div>
+          <div class="w-full sm:w-72">
+            <div class="relative">
+              <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                <i class="fa-solid fa-magnifying-glass text-sm"></i>
+              </span>
+              <input type="text" id="search-input" placeholder="${STRINGS.searchPlaceholder}" class="w-full pl-10 pr-4 py-2 bg-white border border-slate-300 rounded-xl text-sm text-slate-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Records Grid Container -->
+        <div id="records-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <!-- Dynamically populated record cards -->
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 py-6 mt-12 text-center text-xs text-slate-500">
+      <p>${STRINGS.appTitle} &copy; 2026. All rights reserved.</p>
+    </footer>
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Modals -->
+    <!-- 1. Detail Modal -->
+    <div id="modal-detail" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+      <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+          <h3 class="font-bold text-slate-900 text-lg flex items-center gap-2">
+            <i class="fa-solid fa-circle-info text-blue-600"></i>
+            ${STRINGS.detailModalTitle}
+          </h3>
+          <button onclick="closeDetailModal()" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+        <div id="detail-modal-body" class="space-y-3 text-sm text-slate-700 max-h-[60vh] overflow-y-auto pr-1">
+          <!-- Populated dynamically -->
+        </div>
+        <div class="flex justify-end pt-2 border-t border-slate-200">
+          <button onclick="closeDetailModal()" class="px-5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-xl transition text-sm">
+            ${STRINGS.close}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Delete Confirm Modal -->
+    <div id="modal-delete" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+      <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 text-center space-y-4">
+        <div class="w-14 h-14 bg-rose-50 text-rose-600 rounded-full flex items-center justify-center mx-auto text-2xl shadow-sm">
+          <i class="fa-solid fa-triangle-exclamation"></i>
+        </div>
+        <div>
+          <h3 class="font-bold text-slate-900 text-lg">${STRINGS.deleteConfirmTitle}</h3>
+          <p class="text-xs text-slate-500 mt-1">${STRINGS.deleteConfirmMsg}</p>
+        </div>
+        <div class="flex items-center justify-center gap-3 pt-2">
+          <button onclick="closeDeleteModal()" class="flex-1 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-xl transition text-sm">
+            ${STRINGS.cancelButton}
+          </button>
+          <button id="btn-confirm-delete" class="flex-1 px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-semibold rounded-xl transition text-sm shadow-md shadow-rose-500/20">
+            ${STRINGS.confirmDelete}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. SQL Setup Guide Modal -->
+    <div id="modal-sql" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+      <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+          <h3 class="font-bold text-slate-900 text-lg flex items-center gap-2">
+            <i class="fa-solid fa-database text-blue-600"></i>
+            ${STRINGS.sqlModalTitle}
+          </h3>
+          <button onclick="closeSqlModal()" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+        <p class="text-xs text-slate-600 leading-relaxed">${STRINGS.sqlModalDesc}</p>
+        <div class="relative">
+          <pre class="bg-slate-900 text-emerald-400 p-4 rounded-xl text-xs font-mono overflow-x-auto max-h-72 selection:bg-blue-600"><code>${STRINGS.sqlScriptContent}</code></pre>
+        </div>
+        <div class="flex items-center justify-between pt-2 border-t border-slate-200">
+          <button id="btn-copy-sql" class="px-4 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 font-medium rounded-xl transition text-xs flex items-center gap-2">
+            <i class="fa-regular fa-copy"></i>
+            ${STRINGS.copySql}
+          </button>
+          <button onclick="closeSqlModal()" class="px-5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-xl transition text-sm">
+            ${STRINGS.close}
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// Calculate Collect Amount (TBH) based on exact conditions:
+// 1. If ကျပ်ငွေ is empty or null:
+//    Collect Amount (TBH) = ထုံးဖိုး - (စုစုပေါင်း / ငွေလဲဈေး)
+// 2. If ကျပ်ငွေ is equal to စုစုပေါင်း:
+//    Collect Amount (TBH) = ထုံးဖိုး
+// 3. If ကျပ်ငွေ is less than စုစုပေါင်း:
+//    Collect Amount (TBH) = ထုံးဖိုး - ((စုစုပေါင်း - ကျပ်ငွေ) / ငွေလဲဈေး)
+function calculateCollectAmount(calcLimePriceTBH, calcTotalMmK, exchangeRate, rawKyat) {
+  const isKyatEmpty = rawKyat === '' || rawKyat === null || rawKyat === undefined || (typeof rawKyat === 'string' && rawKyat.trim() === '');
+  
+  // Rate scaling: in Myanmar border trade, exchange rate is quoted per 1,000 TBH when >= 1000
+  // (e.g. 4000 MMK per 1000 TBH = 4 MMK / TBH). If rate < 1000 (e.g. 4), it is used directly.
+  const effectiveRate = exchangeRate >= 1000 ? (exchangeRate / 1000) : exchangeRate;
+
+  // Prevent division by zero
+  if (effectiveRate <= 0) {
+    return calcLimePriceTBH;
+  }
+
+  // 1. If ကျပ်ငွေ is empty or null:
+  // Collect Amount (TBH) = ထုံးဖိုး - (စုစုပေါင်း / ငွေလဲဈေး)
+  if (isKyatEmpty) {
+    return calcLimePriceTBH - (calcTotalMmK / effectiveRate);
+  }
+
+  const kyatAmount = parseFloat(rawKyat);
+  if (isNaN(kyatAmount)) {
+    return calcLimePriceTBH - (calcTotalMmK / effectiveRate);
+  }
+
+  // 2. If ကျပ်ငွေ is equal to စုစုပေါင်း:
+  // Collect Amount (TBH) = ထုံးဖိုး
+  if (kyatAmount === calcTotalMmK) {
+    return calcLimePriceTBH;
+  }
+
+  // 3. If ကျပ်ငွေ is less than စုစုပေါင်း:
+  // Collect Amount (TBH) = ထုံးဖိုး - ((စုစုပေါင်း - ကျပ်ငွေ) / ငွေလဲဈေး)
+  if (kyatAmount < calcTotalMmK) {
+    return calcLimePriceTBH - ((calcTotalMmK - kyatAmount) / effectiveRate);
+  }
+
+  // If ကျပ်ငွေ is greater than စုစုပေါင်း:
+  return calcLimePriceTBH;
+}
+
+// Calculations Logic
+function calculateValues() {
+  const limeQty = parseFloat(document.getElementById('field-lime-quantity')?.value) || 0;
+  const workerRate = parseFloat(document.getElementById('field-worker-rate')?.value) || 0;
+  const stoneRate = parseFloat(document.getElementById('field-stone-rate')?.value) || 0;
+  const stoneQty = parseFloat(document.getElementById('field-stone-quantity')?.value) || 0;
+  const woodRate = parseFloat(document.getElementById('field-wood-rate')?.value) || 0;
+  const woodQty = parseFloat(document.getElementById('field-wood-quantity')?.value) || 0;
+  const furnaceFee = parseFloat(document.getElementById('field-furnace-fee')?.value) || 0;
+  const limePrice = parseFloat(document.getElementById('field-lime-price')?.value) || 0;
+  const exchangeRate = parseFloat(document.getElementById('field-exchange-rate')?.value) || 0;
+  
+  const kyatInputVal = document.getElementById('field-kyat-amount')?.value;
+
+  // A. လုပ်သားခ = လုပ်သားခ × (ထုံးစီးရေ × 2)
+  const calcWorker = workerRate * (limeQty * 2);
+
+  // B. ကျောက်ဖိုး = ကျောက်ဖိုး × ကျောက်စီးရေ
+  const calcStone = stoneRate * stoneQty;
+
+  // C. ထင်းဖိုး = ထင်းဖိုး × ထင်းစီးရေ
+  const calcWood = woodRate * woodQty;
+
+  // D. ဖိုဆရာခ = entered value directly
+  const calcFurnace = furnaceFee;
+
+  // E. စုစုပေါင်း (MMK) = လုပ်သားခ + ကျောက်ဖိုး + ထင်းဖိုး + ဖိုဆရာခ
+  const calcTotalMmK = calcWorker + calcStone + calcWood + calcFurnace;
+
+  // F. ထုံးဖိုး (TBH) = ထုံးဈေး × ထုံးစီးရေ
+  const calcLimePriceTBH = limePrice * limeQty;
+
+  // G. Collect Amount (TBH)
+  const calcCollectAmount = calculateCollectAmount(calcLimePriceTBH, calcTotalMmK, exchangeRate, kyatInputVal);
+
+  // Update UI outputs
+  const elWorker = document.getElementById('calc-worker-out');
+  const elStone = document.getElementById('calc-stone-out');
+  const elWood = document.getElementById('calc-wood-out');
+  const elTotalMmK = document.getElementById('calc-total-mmk-out');
+  const elLimePrice = document.getElementById('calc-lime-price-out');
+  const elCollect = document.getElementById('calc-collect-out');
+  const elCollectLabel = document.getElementById('calc-collect-label');
+
+  if (elWorker) elWorker.textContent = formatNumber(calcWorker);
+  if (elStone) elStone.textContent = formatNumber(calcStone);
+  if (elWood) elWood.textContent = formatNumber(calcWood);
+  if (elTotalMmK) elTotalMmK.textContent = formatNumber(calcTotalMmK);
+  if (elLimePrice) elLimePrice.textContent = formatNumber(calcLimePriceTBH);
+  if (elCollect) elCollect.textContent = formatNumber(calcCollectAmount) + " TBH";
+  if (elCollectLabel) elCollectLabel.textContent = `${STRINGS.calculatedCollectAmount} (TBH)`;
+
+  return {
+    calcWorker,
+    calcStone,
+    calcWood,
+    calcFurnace,
+    calcTotalMmK,
+    calcLimePriceTBH,
+    calcCollectAmount
+  };
+}
+
+// Generate Next Record No (Safe and sequential)
+function generateNextRecordNo() {
+  if (!records || records.length === 0) return 1;
+  const maxNo = records.reduce((max, r) => Math.max(max, parseInt(r.record_no, 10) || 0), 0);
+  return maxNo + 1;
+}
+
+// Fetch Records from Supabase (with automatic graceful fallback)
+async function fetchRecords() {
+  const statusPill = document.getElementById('connection-status-pill');
+  const missingBanner = document.getElementById('banner-table-missing');
+
+  if (!window.supabaseClient) {
+    handleTableMissingFallback();
+    return;
+  }
+
+  try {
+    const { data, error } = await window.supabaseClient
+      .from('income_records')
+      .select('*')
+      .order('record_no', { ascending: false });
+
+    if (error) {
+      // Check if table public.income_records does not exist (PGRST205)
+      if (error.code === 'PGRST205' || (error.message && error.message.includes('income_records'))) {
+        console.warn("Supabase table 'income_records' does not exist yet. Operating in local fallback mode.");
+        isSupabaseTableMissing = true;
+        if (missingBanner) missingBanner.classList.remove('hidden');
+        if (statusPill) {
+          statusPill.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span> ${STRINGS.supabaseTableMissing}`;
+          statusPill.className = "inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200";
+        }
+        records = getLocalRecords();
+        renderRecordsList(records);
+        updateDashboardSummaries(records);
+        if (!editingId) {
+          const noField = document.getElementById('field-record-no');
+          if (noField) noField.value = generateNextRecordNo();
+        }
+        return;
+      }
+
+      console.error("Supabase query error:", error);
+      showToast(STRINGS.errorGeneric, 'error');
+      records = getLocalRecords();
+      renderRecordsList(records);
+      updateDashboardSummaries(records);
+      return;
+    }
+
+    // Table exists and connected!
+    isSupabaseTableMissing = false;
+    if (missingBanner) missingBanner.classList.add('hidden');
+    if (statusPill) {
+      statusPill.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> ${STRINGS.supabaseConnected}`;
+      statusPill.className = "inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200";
+    }
+
+    records = data || [];
+    saveLocalRecords(records); // cache locally as well
+    renderRecordsList(records);
+    updateDashboardSummaries(records);
+
+    if (!editingId) {
+      const noField = document.getElementById('field-record-no');
+      if (noField) noField.value = generateNextRecordNo();
+    }
+  } catch (err) {
+    console.error("Fetch exception:", err);
+    handleTableMissingFallback();
+  }
+}
+
+function handleTableMissingFallback() {
+  isSupabaseTableMissing = true;
+  const statusPill = document.getElementById('connection-status-pill');
+  if (statusPill) {
+    statusPill.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span> ${STRINGS.supabaseTableMissing}`;
+    statusPill.className = "inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200";
+  }
+  const missingBanner = document.getElementById('banner-table-missing');
+  if (missingBanner) missingBanner.classList.remove('hidden');
+  records = getLocalRecords();
+  renderRecordsList(records);
+  updateDashboardSummaries(records);
+  if (!editingId) {
+    const noField = document.getElementById('field-record-no');
+    if (noField) noField.value = generateNextRecordNo();
+  }
+}
+
+// Update Dashboard Summaries
+function updateDashboardSummaries(dataList) {
+  const totalRecords = dataList.length;
+  let totalLimeQty = 0;
+  let totalMmK = 0;
+  let totalLimePriceTBH = 0;
+  let totalCollectTBH = 0;
+
+  dataList.forEach(r => {
+    const limeQty = parseFloat(r.lime_quantity) || 0;
+    const workerRate = parseFloat(r.worker_rate) || 0;
+    const stoneRate = parseFloat(r.stone_rate) || 0;
+    const stoneQty = parseFloat(r.stone_quantity) || 0;
+    const woodRate = parseFloat(r.wood_rate) || 0;
+    const woodQty = parseFloat(r.wood_quantity) || 0;
+    const furnaceFee = parseFloat(r.furnace_fee) || 0;
+    const limePrice = parseFloat(r.lime_price) || 0;
+    const exchangeRate = parseFloat(r.exchange_rate) || 0;
+    const hasKyat = r.kyat_amount !== null && r.kyat_amount !== undefined && r.kyat_amount !== '';
+    const kyatAmount = hasKyat ? parseFloat(r.kyat_amount) || 0 : 0;
+
+    const calcWorker = workerRate * (limeQty * 2);
+    const calcStone = stoneRate * stoneQty;
+    const calcWood = woodRate * woodQty;
+    const calcTotalMmK = calcWorker + calcStone + calcWood + furnaceFee;
+    const calcLimePrice = limePrice * limeQty;
+
+    const calcCollect = calculateCollectAmount(calcLimePrice, calcTotalMmK, exchangeRate, r.kyat_amount);
+
+    totalLimeQty += limeQty;
+    totalMmK += calcTotalMmK;
+    totalLimePriceTBH += calcLimePrice;
+    totalCollectTBH += calcCollect;
+  });
+
+  const statRecords = document.getElementById('stat-total-records');
+  const statLimeQty = document.getElementById('stat-total-lime-qty');
+  const statMmK = document.getElementById('stat-total-mmk');
+  const statLimePrice = document.getElementById('stat-total-lime-price');
+  const statCollect = document.getElementById('stat-total-collect');
+  const countBadge = document.getElementById('records-count-badge');
+
+  if (statRecords) statRecords.textContent = formatNumber(totalRecords, 0);
+  if (statLimeQty) statLimeQty.textContent = formatNumber(totalLimeQty, 0);
+  if (statMmK) statMmK.textContent = formatNumber(totalMmK) + " K";
+  if (statLimePrice) statLimePrice.textContent = formatNumber(totalLimePriceTBH) + " TBH";
+  if (statCollect) statCollect.textContent = formatNumber(totalCollectTBH) + " TBH";
+  if (countBadge) countBadge.textContent = totalRecords;
+}
+
+// Render Records Card List
+function renderRecordsList(dataList) {
+  const container = document.getElementById('records-container');
+  if (!container) return;
+
+  if (dataList.length === 0) {
+    container.innerHTML = `
+      <div class="col-span-full bg-white rounded-2xl p-12 text-center border border-slate-200">
+        <div class="w-16 h-16 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mx-auto text-2xl mb-3">
+          <i class="fa-solid fa-folder-open"></i>
+        </div>
+        <h3 class="text-slate-800 font-bold text-base">${STRINGS.noRecords}</h3>
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = dataList.map(r => {
+    const limeQty = parseFloat(r.lime_quantity) || 0;
+    const workerRate = parseFloat(r.worker_rate) || 0;
+    const stoneRate = parseFloat(r.stone_rate) || 0;
+    const stoneQty = parseFloat(r.stone_quantity) || 0;
+    const woodRate = parseFloat(r.wood_rate) || 0;
+    const woodQty = parseFloat(r.wood_quantity) || 0;
+    const furnaceFee = parseFloat(r.furnace_fee) || 0;
+    const limePrice = parseFloat(r.lime_price) || 0;
+    const exchangeRate = parseFloat(r.exchange_rate) || 0;
+    const hasKyat = r.kyat_amount !== null && r.kyat_amount !== undefined && r.kyat_amount !== '';
+    const kyatAmount = hasKyat ? parseFloat(r.kyat_amount) || 0 : 0;
+
+    const calcWorker = workerRate * (limeQty * 2);
+    const calcStone = stoneRate * stoneQty;
+    const calcWood = woodRate * woodQty;
+    const calcTotalMmK = calcWorker + calcStone + calcWood + furnaceFee;
+    const calcLimePrice = limePrice * limeQty;
+
+    const calcCollect = calculateCollectAmount(calcLimePrice, calcTotalMmK, exchangeRate, r.kyat_amount);
+
+    return `
+      <div class="record-card bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between space-y-4">
+        <!-- Top bar: No & Dates -->
+        <div>
+          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+            <span class="px-3 py-1 bg-blue-50 text-blue-700 font-bold text-xs rounded-xl">No. ${r.record_no}</span>
+            <span class="text-xs text-slate-500 font-medium">${formatDate(r.created_at)}</span>
+          </div>
+          
+          <div class="mt-3 space-y-1.5 text-xs text-slate-600">
+            <div class="flex items-center gap-2">
+              <i class="fa-regular fa-clock text-blue-500 w-4"></i>
+              <span>စရက်: <strong class="text-slate-800">${formatDateTime(r.start_datetime)}</strong></span>
+            </div>
+            <div class="flex items-center gap-2">
+              <i class="fa-solid fa-clock-rotate-left text-rose-500 w-4"></i>
+              <span>ပိတ်ရက်: <strong class="text-slate-800">${formatDateTime(r.end_datetime)}</strong></span>
+            </div>
+            <div class="flex items-center gap-2">
+              <i class="fa-regular fa-calendar text-emerald-500 w-4"></i>
+              <span>ထုတ်ရက်: <strong class="text-slate-800">${formatDate(r.lime_start_date)} ~ ${formatDate(r.lime_end_date)}</strong></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Financial Breakdown Grid -->
+        <div class="bg-slate-50 rounded-xl p-3 grid grid-cols-2 gap-2 text-xs">
+          <div>
+            <span class="text-slate-500 block">${STRINGS.limeQuantity}</span>
+            <span class="font-bold text-slate-900">${formatNumber(limeQty, 0)}</span>
+          </div>
+          <div>
+            <span class="text-slate-500 block">${STRINGS.calculatedWorker}</span>
+            <span class="font-bold text-slate-900">${formatNumber(calcWorker)} K</span>
+          </div>
+          <div>
+            <span class="text-slate-500 block">${STRINGS.calculatedStone}</span>
+            <span class="font-bold text-slate-900">${formatNumber(calcStone)} K</span>
+          </div>
+          <div>
+            <span class="text-slate-500 block">${STRINGS.calculatedWood}</span>
+            <span class="font-bold text-slate-900">${formatNumber(calcWood)} K</span>
+          </div>
+          <div>
+            <span class="text-slate-500 block">${STRINGS.furnaceFee}</span>
+            <span class="font-bold text-slate-900">${formatNumber(furnaceFee)} K</span>
+          </div>
+          <div>
+            <span class="text-slate-500 block">${STRINGS.calculatedTotalMmK}</span>
+            <span class="font-bold text-blue-700">${formatNumber(calcTotalMmK)} K</span>
+          </div>
+        </div>
+
+        <!-- TBH & Collect Amount Highlights -->
+        <div class="flex items-center justify-between bg-amber-50/60 border border-amber-200/60 rounded-xl p-3 text-xs">
+          <div>
+            <span class="text-amber-800/70 block">${STRINGS.calculatedLimePriceTBH}</span>
+            <span class="font-bold text-amber-900 text-sm">${formatNumber(calcLimePrice)} TBH</span>
+          </div>
+          <div class="text-right">
+            <span class="text-emerald-800/70 block">${STRINGS.calculatedCollectAmount}</span>
+            <span class="font-bold text-emerald-900 text-sm">${formatNumber(calcCollect)} TBH</span>
+          </div>
+        </div>
+
+        ${r.note ? `<p class="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg italic line-clamp-2"><i class="fa-regular fa-comment-dots text-slate-400 mr-1.5"></i>${r.note}</p>` : ''}
+
+        <!-- Card Actions -->
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+          <button onclick="openDetailModal('${r.id}')" class="px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition flex items-center gap-1">
+            <i class="fa-solid fa-eye text-blue-600"></i>
+            ${STRINGS.viewDetails}
+          </button>
+          <button onclick="editRecord('${r.id}')" class="px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition flex items-center gap-1">
+            <i class="fa-solid fa-pen"></i>
+            ${STRINGS.editRecord}
+          </button>
+          <button onclick="confirmDeleteRecord('${r.id}')" class="px-3 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg transition flex items-center gap-1">
+            <i class="fa-solid fa-trash"></i>
+            ${STRINGS.deleteRecord}
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// Form Submission Handler (Create or Update)
+async function handleFormSubmit(e) {
+  e.preventDefault();
+
+  const submitBtn = document.getElementById('btn-submit');
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.style.opacity = '0.7';
+  }
+
+  const recordNo = parseInt(document.getElementById('field-record-no').value, 10);
+  const startDatetime = document.getElementById('field-start-datetime').value;
+  const endDatetime = document.getElementById('field-end-datetime').value;
+  const limeStartDate = document.getElementById('field-lime-start-date').value || null;
+  const limeEndDate = document.getElementById('field-lime-end-date').value || null;
+  const limeQuantity = parseFloat(document.getElementById('field-lime-quantity').value) || 0;
+  const workerRate = parseFloat(document.getElementById('field-worker-rate').value) || 0;
+  const stoneRate = parseFloat(document.getElementById('field-stone-rate').value) || 0;
+  const stoneQuantity = parseFloat(document.getElementById('field-stone-quantity').value) || 0;
+  const woodRate = parseFloat(document.getElementById('field-wood-rate').value) || 0;
+  const woodQuantity = parseFloat(document.getElementById('field-wood-quantity').value) || 0;
+  const furnaceFee = parseFloat(document.getElementById('field-furnace-fee').value) || 0;
+  const limePrice = parseFloat(document.getElementById('field-lime-price').value) || 0;
+  const exchangeRate = parseFloat(document.getElementById('field-exchange-rate').value) || 0;
+  
+  const kyatInputVal = document.getElementById('field-kyat-amount').value;
+  const kyatAmount = (kyatInputVal !== '' && kyatInputVal !== undefined && kyatInputVal !== null) ? parseFloat(kyatInputVal) : null;
+  const note = document.getElementById('field-note').value.trim() || null;
+
+  const payload = {
+    record_no: recordNo,
+    start_datetime: startDatetime || null,
+    end_datetime: endDatetime || null,
+    lime_start_date: limeStartDate,
+    lime_end_date: limeEndDate,
+    lime_quantity: limeQuantity,
+    worker_rate: workerRate,
+    stone_rate: stoneRate,
+    stone_quantity: stoneQuantity,
+    wood_rate: woodRate,
+    wood_quantity: woodQuantity,
+    furnace_fee: furnaceFee,
+    lime_price: limePrice,
+    exchange_rate: exchangeRate,
+    kyat_amount: kyatAmount,
+    note: note,
+    updated_at: new Date().toISOString()
+  };
+
+  try {
+    if (!isSupabaseTableMissing && window.supabaseClient) {
+      // Supabase is ready
+      if (editingId) {
+        const { error } = await window.supabaseClient
+          .from('income_records')
+          .update(payload)
+          .eq('id', editingId);
+
+        if (error) throw error;
+        showToast(STRINGS.successUpdate, 'success');
+      } else {
+        const { error } = await window.supabaseClient
+          .from('income_records')
+          .insert([payload]);
+
+        if (error) throw error;
+        showToast(STRINGS.successSave, 'success');
+      }
+      resetForm();
+      await fetchRecords();
+    } else {
+      // Fallback / Local mode
+      let localList = getLocalRecords();
+      if (editingId) {
+        localList = localList.map(item => item.id === editingId ? { ...item, ...payload } : item);
+        showToast(STRINGS.successUpdate, 'success');
+      } else {
+        const newRecord = {
+          id: 'local_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
+          created_at: new Date().toISOString(),
+          ...payload
+        };
+        localList.unshift(newRecord);
+        showToast(STRINGS.successSaveLocal, 'info');
+      }
+      saveLocalRecords(localList);
+      records = localList;
+      renderRecordsList(records);
+      updateDashboardSummaries(records);
+      resetForm();
+    }
+  } catch (err) {
+    console.error("Save error:", err);
+    // If Supabase table missing error during insert:
+    if (err.code === 'PGRST205' || (err.message && err.message.includes('income_records'))) {
+      isSupabaseTableMissing = true;
+      const missingBanner = document.getElementById('banner-table-missing');
+      if (missingBanner) missingBanner.classList.remove('hidden');
+      
+      let localList = getLocalRecords();
+      const newRecord = {
+        id: 'local_' + Date.now(),
+        created_at: new Date().toISOString(),
+        ...payload
+      };
+      localList.unshift(newRecord);
+      saveLocalRecords(localList);
+      records = localList;
+      renderRecordsList(records);
+      updateDashboardSummaries(records);
+      resetForm();
+      showToast(STRINGS.successSaveLocal, 'info');
+    } else {
+      showToast(STRINGS.errorGeneric, 'error');
+    }
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.style.opacity = '1';
+    }
+  }
+}
+
+// Reset Form to Add Mode
+function resetForm() {
+  const form = document.getElementById('income-form');
+  if (form) form.reset();
+
+  editingId = null;
+  const formTitle = document.getElementById('form-section-title');
+  const submitText = document.getElementById('submit-btn-text');
+  const btnCancel = document.getElementById('btn-cancel');
+  const recordNoInput = document.getElementById('field-record-no');
+
+  if (formTitle) formTitle.textContent = STRINGS.formTitleAdd;
+  if (submitText) submitText.textContent = STRINGS.saveButton;
+  if (btnCancel) btnCancel.classList.add('hidden');
+  if (recordNoInput) recordNoInput.value = generateNextRecordNo();
+  calculateValues();
+}
+
+// Edit Record
+window.editRecord = function(id) {
+  const record = records.find(r => r.id === id);
+  if (!record) return;
+
+  editingId = id;
+  const formTitle = document.getElementById('form-section-title');
+  const submitText = document.getElementById('submit-btn-text');
+  const btnCancel = document.getElementById('btn-cancel');
+
+  if (formTitle) formTitle.textContent = STRINGS.formTitleEdit;
+  if (submitText) submitText.textContent = STRINGS.updateButton;
+  if (btnCancel) btnCancel.classList.remove('hidden');
+
+  document.getElementById('field-record-no').value = record.record_no;
+  document.getElementById('field-start-datetime').value = record.start_datetime ? record.start_datetime.substring(0, 16) : '';
+  document.getElementById('field-end-datetime').value = record.end_datetime ? record.end_datetime.substring(0, 16) : '';
+  document.getElementById('field-lime-start-date').value = record.lime_start_date || '';
+  document.getElementById('field-lime-end-date').value = record.lime_end_date || '';
+  document.getElementById('field-lime-quantity').value = record.lime_quantity ?? '';
+  document.getElementById('field-worker-rate').value = record.worker_rate ?? '';
+  document.getElementById('field-stone-rate').value = record.stone_rate ?? '';
+  document.getElementById('field-stone-quantity').value = record.stone_quantity ?? '';
+  document.getElementById('field-wood-rate').value = record.wood_rate ?? '';
+  document.getElementById('field-wood-quantity').value = record.wood_quantity ?? '';
+  document.getElementById('field-furnace-fee').value = record.furnace_fee ?? '';
+  document.getElementById('field-lime-price').value = record.lime_price ?? '';
+  document.getElementById('field-exchange-rate').value = record.exchange_rate ?? '';
+  document.getElementById('field-kyat-amount').value = (record.kyat_amount !== null && record.kyat_amount !== undefined) ? record.kyat_amount : '';
+  document.getElementById('field-note').value = record.note || '';
+
+  calculateValues();
+  window.scrollTo({ top: 300, behavior: 'smooth' });
+};
+
+// Delete Confirmation
+window.confirmDeleteRecord = function(id) {
+  currentDeletingId = id;
+  const modal = document.getElementById('modal-delete');
+  if (modal) {
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  }
+};
+
+window.closeDeleteModal = function() {
+  currentDeletingId = null;
+  const modal = document.getElementById('modal-delete');
+  if (modal) {
+    modal.classList.remove('flex');
+    modal.classList.add('hidden');
+  }
+};
+
+async function executeDelete() {
+  if (!currentDeletingId) return;
+
+  try {
+    if (!isSupabaseTableMissing && window.supabaseClient) {
+      const { error } = await window.supabaseClient
+        .from('income_records')
+        .delete()
+        .eq('id', currentDeletingId);
+
+      if (error) throw error;
+      showToast(STRINGS.successDelete, 'success');
+      closeDeleteModal();
+      await fetchRecords();
+    } else {
+      let localList = getLocalRecords();
+      localList = localList.filter(item => item.id !== currentDeletingId);
+      saveLocalRecords(localList);
+      records = localList;
+      renderRecordsList(records);
+      updateDashboardSummaries(records);
+      showToast(STRINGS.successDelete, 'success');
+      closeDeleteModal();
+    }
+  } catch (err) {
+    console.error("Delete error:", err);
+    showToast(STRINGS.errorGeneric, 'error');
+  }
+}
+
+// Detail Modal
+window.openDetailModal = function(id) {
+  const r = records.find(item => item.id === id);
+  if (!r) return;
+
+  const limeQty = parseFloat(r.lime_quantity) || 0;
+  const workerRate = parseFloat(r.worker_rate) || 0;
+  const stoneRate = parseFloat(r.stone_rate) || 0;
+  const stoneQty = parseFloat(r.stone_quantity) || 0;
+  const woodRate = parseFloat(r.wood_rate) || 0;
+  const woodQty = parseFloat(r.wood_quantity) || 0;
+  const furnaceFee = parseFloat(r.furnace_fee) || 0;
+  const limePrice = parseFloat(r.lime_price) || 0;
+  const exchangeRate = parseFloat(r.exchange_rate) || 0;
+  const hasKyat = r.kyat_amount !== null && r.kyat_amount !== undefined && r.kyat_amount !== '';
+  const kyatAmount = hasKyat ? parseFloat(r.kyat_amount) || 0 : 0;
+
+  const calcWorker = workerRate * (limeQty * 2);
+  const calcStone = stoneRate * stoneQty;
+  const calcWood = woodRate * woodQty;
+  const calcTotalMmK = calcWorker + calcStone + calcWood + furnaceFee;
+  const calcLimePrice = limePrice * limeQty;
+
+  const calcCollect = calculateCollectAmount(calcLimePrice, calcTotalMmK, exchangeRate, r.kyat_amount);
+
+  const modalBody = document.getElementById('detail-modal-body');
+  if (modalBody) {
+    modalBody.innerHTML = `
+      <div class="space-y-3">
+        <div class="flex justify-between items-center bg-slate-50 p-3 rounded-xl">
+          <span class="font-semibold text-slate-600">${STRINGS.recordNo}</span>
+          <span class="font-bold text-blue-600 text-base">No. ${r.record_no}</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-xl">
+          <div><strong class="text-slate-500 block">${STRINGS.startDatetime}</strong> ${formatDateTime(r.start_datetime)}</div>
+          <div><strong class="text-slate-500 block">${STRINGS.endDatetime}</strong> ${formatDateTime(r.end_datetime)}</div>
+          <div class="col-span-2 pt-1 border-t border-slate-200"><strong class="text-slate-500 block">${STRINGS.limeStartDate} မှ ထိ</strong> ${formatDate(r.lime_start_date)} ~ ${formatDate(r.lime_end_date)}</div>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-xs bg-blue-50/50 p-3 rounded-xl border border-blue-100">
+          <div><strong class="text-slate-500 block">${STRINGS.limeQuantity}</strong> ${formatNumber(limeQty, 0)}</div>
+          <div><strong class="text-slate-500 block">${STRINGS.workerRate}</strong> ${formatNumber(workerRate)}</div>
+          <div><strong class="text-slate-500 block">${STRINGS.stoneRate}</strong> ${formatNumber(stoneRate)}</div>
+          <div><strong class="text-slate-500 block">${STRINGS.stoneQuantity}</strong> ${formatNumber(stoneQty, 0)}</div>
+          <div><strong class="text-slate-500 block">${STRINGS.woodRate}</strong> ${formatNumber(woodRate)}</div>
+          <div><strong class="text-slate-500 block">${STRINGS.woodQuantity}</strong> ${formatNumber(woodQty, 0)}</div>
+          <div><strong class="text-slate-500 block">${STRINGS.furnaceFee}</strong> ${formatNumber(furnaceFee)} K</div>
+          <div><strong class="text-slate-500 block">${STRINGS.limePrice}</strong> ${formatNumber(limePrice)}</div>
+          <div><strong class="text-slate-500 block">${STRINGS.exchangeRate}</strong> ${formatNumber(exchangeRate)}</div>
+          <div><strong class="text-slate-500 block">${STRINGS.kyatAmount}</strong> ${hasKyat ? formatNumber(kyatAmount) + ' K' : 'မထည့်သွင်းပါ'}</div>
+        </div>
+        <div class="bg-emerald-50/60 border border-emerald-200/60 p-3 rounded-xl space-y-1.5 text-xs">
+          <div class="flex justify-between"><span>${STRINGS.calculatedWorker}:</span><strong>${formatNumber(calcWorker)} K</strong></div>
+          <div class="flex justify-between"><span>${STRINGS.calculatedStone}:</span><strong>${formatNumber(calcStone)} K</strong></div>
+          <div class="flex justify-between"><span>${STRINGS.calculatedWood}:</span><strong>${formatNumber(calcWood)} K</strong></div>
+          <div class="flex justify-between pt-1 border-t border-emerald-200 font-bold text-slate-900"><span>${STRINGS.calculatedTotalMmK}:</span><span class="text-blue-700">${formatNumber(calcTotalMmK)} K</span></div>
+          <div class="flex justify-between font-bold text-slate-900"><span>${STRINGS.calculatedLimePriceTBH}:</span><span class="text-amber-700">${formatNumber(calcLimePrice)} TBH</span></div>
+          <div class="flex justify-between font-bold text-slate-900"><span>${STRINGS.calculatedCollectAmount}:</span><span class="text-emerald-700 font-extrabold">${formatNumber(calcCollect)} TBH</span></div>
+        </div>
+        ${r.note ? `<div class="bg-slate-50 p-3 rounded-xl"><strong class="text-slate-500 block text-xs mb-1">${STRINGS.note}</strong><p class="text-xs text-slate-800 italic">${r.note}</p></div>` : ''}
+      </div>
+    `;
+  }
+
+  const modal = document.getElementById('modal-detail');
+  if (modal) {
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  }
+};
+
+window.closeDetailModal = function() {
+  const modal = document.getElementById('modal-detail');
+  if (modal) {
+    modal.classList.remove('flex');
+    modal.classList.add('hidden');
+  }
+};
+
+// SQL Modal
+window.openSqlModal = function() {
+  const modal = document.getElementById('modal-sql');
+  if (modal) {
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  }
+};
+
+window.closeSqlModal = function() {
+  const modal = document.getElementById('modal-sql');
+  if (modal) {
+    modal.classList.remove('flex');
+    modal.classList.add('hidden');
+  }
+};
+
+// Search & Filter Handler
+function handleSearch(e) {
+  const keyword = e.target.value.toLowerCase().trim();
+  if (!keyword) {
+    renderRecordsList(records);
+    return;
+  }
+
+  const filtered = records.filter(r => {
+    const noMatch = String(r.record_no).includes(keyword);
+    const noteMatch = r.note && r.note.toLowerCase().includes(keyword);
+    return noMatch || noteMatch;
+  });
+
+  renderRecordsList(filtered);
+}
+
+// Initialize Application Event Listeners & Boot
+document.addEventListener('DOMContentLoaded', () => {
+  renderApp();
+
+  // Initial fetch
+  fetchRecords();
+
+  // Event Listeners for Live Calculations
+  const calcInputs = [
+    'field-lime-quantity', 'field-worker-rate', 'field-stone-rate', 
+    'field-stone-quantity', 'field-wood-rate', 'field-wood-quantity', 
+    'field-furnace-fee', 'field-lime-price', 'field-exchange-rate', 'field-kyat-amount'
+  ];
+
+  calcInputs.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener('input', calculateValues);
+      el.addEventListener('change', calculateValues);
+    }
+  });
+
+
+  // Form submit
+  const form = document.getElementById('income-form');
+  if (form) {
+    form.addEventListener('submit', handleFormSubmit);
+  }
+
+  // Clear button
+  const btnClear = document.getElementById('btn-clear');
+  if (btnClear) {
+    btnClear.addEventListener('click', resetForm);
+  }
+
+  // Cancel button
+  const btnCancel = document.getElementById('btn-cancel');
+  if (btnCancel) {
+    btnCancel.addEventListener('click', resetForm);
+  }
+
+  // Refresh button
+  const btnRefresh = document.getElementById('btn-refresh');
+  if (btnRefresh) {
+    btnRefresh.addEventListener('click', async () => {
+      await fetchRecords();
+      showToast("စာရင်းများ အသစ်ပြန်လည် ရယူပြီးပါပြီ", 'info');
+    });
+  }
+
+  // SQL Guide button
+  const btnSqlGuide = document.getElementById('btn-sql-guide');
+  if (btnSqlGuide) {
+    btnSqlGuide.addEventListener('click', window.openSqlModal);
+  }
+
+  // Copy SQL button
+  const btnCopySql = document.getElementById('btn-copy-sql');
+  if (btnCopySql) {
+    btnCopySql.addEventListener('click', () => {
+      navigator.clipboard.writeText(STRINGS.sqlScriptContent);
+      showToast(STRINGS.sqlCopied, 'success');
+    });
+  }
+
+  // Delete confirm button
+  const btnConfirmDelete = document.getElementById('btn-confirm-delete');
+  if (btnConfirmDelete) {
+    btnConfirmDelete.addEventListener('click', executeDelete);
+  }
+
+  // Search input
+  const searchInput = document.getElementById('search-input');
+  if (searchInput) {
+    searchInput.addEventListener('input', handleSearch);
+  }
+});
