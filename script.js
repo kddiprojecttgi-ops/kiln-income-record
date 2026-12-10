@@ -168,6 +168,10 @@ function renderApp() {
           </div>
         </div>
         <div class="flex items-center gap-2 sm:gap-3">
+          <button id="btn-pwa-install" class="hidden px-3 py-2 text-xs sm:text-sm font-medium text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition flex items-center gap-2">
+            <i class="fa-solid fa-download text-amber-600"></i>
+            <span id="btn-pwa-install-text">${STRINGS.installApp}</span>
+          </button>
           <button id="btn-sql-guide" class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition flex items-center gap-2">
             <i class="fa-solid fa-database text-blue-600"></i>
             <span class="hidden sm:inline">${STRINGS.sqlSetupGuide}</span>
@@ -557,6 +561,33 @@ function renderApp() {
           </button>
         </div>
       </div>
+    </div>
+
+    <!-- 4. iOS Install Guide Modal -->
+    <div id="modal-ios-install" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+      <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-4 text-center">
+        <img src="/apple-touch-icon.png" alt="${STRINGS.appTitle}" class="w-16 h-16 rounded-2xl mx-auto shadow-md border border-slate-100" />
+        <h3 class="font-bold text-slate-900 text-lg">${STRINGS.iosInstallTitle}</h3>
+        <div class="text-left text-xs sm:text-sm text-slate-600 space-y-2.5 bg-slate-50 p-4 rounded-xl border border-slate-200">
+          <p class="flex items-start gap-2">
+            <span class="font-bold text-blue-600">1.</span>
+            <span>${STRINGS.iosInstallStep1} <i class="fa-solid fa-arrow-up-from-bracket text-blue-600 ml-1"></i></span>
+          </p>
+          <p class="flex items-start gap-2">
+            <span class="font-bold text-blue-600">2.</span>
+            <span>${STRINGS.iosInstallStep2} <i class="fa-regular fa-square-plus text-blue-600 ml-1"></i></span>
+          </p>
+        </div>
+        <button onclick="closeIosInstallModal()" class="w-full px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl transition text-sm">
+          ${STRINGS.close}
+        </button>
+      </div>
+    </div>
+
+    <!-- Offline Mode Indicator -->
+    <div id="offline-indicator" class="hidden fixed bottom-4 left-4 z-50 items-center gap-2 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-semibold text-white shadow-lg">
+      <span class="h-2 w-2 rounded-full bg-white animate-pulse"></span>
+      <span>${STRINGS.offlineBanner}</span>
     </div>
   `;
 }
@@ -1264,6 +1295,23 @@ window.closeSqlModal = function() {
   }
 };
 
+// iOS Install Guide Modal
+window.openIosInstallModal = function() {
+  const modal = document.getElementById('modal-ios-install');
+  if (modal) {
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  }
+};
+
+window.closeIosInstallModal = function() {
+  const modal = document.getElementById('modal-ios-install');
+  if (modal) {
+    modal.classList.remove('flex');
+    modal.classList.add('hidden');
+  }
+};
+
 // Search & Filter Handler
 function handleSearch(e) {
   const keyword = e.target.value.toLowerCase().trim();
@@ -1357,4 +1405,72 @@ document.addEventListener('DOMContentLoaded', () => {
   if (searchInput) {
     searchInput.addEventListener('input', handleSearch);
   }
+
+  // Collapsible form toggle listeners
+  const formHeader = document.getElementById('form-card-header');
+  if (formHeader) {
+    formHeader.addEventListener('click', () => toggleFormCollapse());
+  }
+  const btnOpenFormTop = document.getElementById('btn-open-form-top');
+  if (btnOpenFormTop) {
+    btnOpenFormTop.addEventListener('click', () => {
+      toggleFormCollapse(true);
+      const headerEl = document.getElementById('form-card-header');
+      if (headerEl) headerEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
+
+  // PWA Install Prompt & Offline Status
+  let deferredInstallPrompt = null;
+  const btnPwaInstall = document.getElementById('btn-pwa-install');
+  const btnPwaInstallText = document.getElementById('btn-pwa-install-text');
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  const isIOS = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
+
+  if (!isStandalone && btnPwaInstall) {
+    if (isIOS) {
+      if (btnPwaInstallText) btnPwaInstallText.textContent = STRINGS.installOnIOS;
+      btnPwaInstall.classList.remove('hidden');
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      if (btnPwaInstallText) btnPwaInstallText.textContent = STRINGS.installApp;
+      btnPwaInstall.classList.remove('hidden');
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      btnPwaInstall.classList.add('hidden');
+    });
+
+    btnPwaInstall.addEventListener('click', async () => {
+      if (deferredInstallPrompt) {
+        await deferredInstallPrompt.prompt();
+        const { outcome } = await deferredInstallPrompt.userChoice;
+        if (outcome === 'accepted') {
+          deferredInstallPrompt = null;
+          btnPwaInstall.classList.add('hidden');
+        }
+      } else if (isIOS) {
+        window.openIosInstallModal();
+      }
+    });
+  }
+
+  const offlineIndicator = document.getElementById('offline-indicator');
+  function updateOnlineStatus() {
+    if (!offlineIndicator) return;
+    if (navigator.onLine) {
+      offlineIndicator.classList.add('hidden');
+      offlineIndicator.classList.remove('flex');
+    } else {
+      offlineIndicator.classList.remove('hidden');
+      offlineIndicator.classList.add('flex');
+    }
+  }
+  updateOnlineStatus();
+  window.addEventListener('online', updateOnlineStatus);
+  window.addEventListener('offline', updateOnlineStatus);
 });

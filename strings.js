@@ -104,6 +104,14 @@ const STRINGS = {
   supabaseConnected: "Supabase Connected",
   supabaseTableMissing: "Supabase ဇယားမရှိသေးပါ (Local မုဒ်ဖြင့် အလုပ်လုပ်နေသည်)",
 
+  // PWA Install & Offline UI
+  installApp: "App ထည့်သွင်းမည်",
+  installOnIOS: "Home Screen ထည့်ရန်",
+  iosInstallTitle: "iPhone / iPad တွင် ထည့်သွင်းနည်း",
+  iosInstallStep1: "Safari အောက်ခြေ (သို့) အပေါ်ဘက်ရှိ Share ခလုတ်ကို နှိပ်ပါ။",
+  iosInstallStep2: "အောက်သို့ဆွဲချပြီး 'Add to Home Screen' ကို ရွေးချယ်ပါ။",
+  offlineBanner: "အင်တာနက် ချိတ်ဆက်မှု ပြတ်တောက်နေပါသည် (Offline Mode)",
+
   // SQL Script
   sqlScriptContent: `-- ========================================================
 -- SUPABASE POSTGRESQL SETUP SCRIPT FOR INCOME RECORDS
