@@ -58,6 +58,118 @@ function toggleFormCollapse(forceState) {
 }
 
 const LOCAL_STORAGE_KEY = 'income_records_local_cache';
+const FAN_META_STORAGE_KEY = 'income_records_fan_meta';
+const FAN_FIELD_DEFS = [
+  { id: 'field-fan-8', key: 'fan_8_qty', multiplier: 8, textId: 'calc-fan-8-text' },
+  { id: 'field-fan-9', key: 'fan_9_qty', multiplier: 9, textId: 'calc-fan-9-text' },
+  { id: 'field-fan-10', key: 'fan_10_qty', multiplier: 10, textId: 'calc-fan-10-text' },
+  { id: 'field-fan-11', key: 'fan_11_qty', multiplier: 11, textId: 'calc-fan-11-text' },
+  { id: 'field-fan-12', key: 'fan_12_qty', multiplier: 12, textId: 'calc-fan-12-text' },
+  { id: 'field-fan-13', key: 'fan_13_qty', multiplier: 13, textId: 'calc-fan-13-text' },
+];
+
+function computeTotalFanSum(sourceObj) {
+  if (!sourceObj) return 0;
+  return FAN_FIELD_DEFS.reduce((acc, { key, multiplier }) => {
+    const val = parseFloat(sourceObj[key]);
+    return acc + ((Number.isNaN(val) ? 0 : val) * multiplier);
+  }, 0);
+}
+
+function getFanMetaMap() {
+  try {
+    const raw = localStorage.getItem(FAN_META_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveFanMetaForRecord(recordNo, metaObj) {
+  if (recordNo === undefined || recordNo === null || Number.isNaN(recordNo)) return;
+  try {
+    const map = getFanMetaMap();
+    map[String(recordNo)] = metaObj;
+    localStorage.setItem(FAN_META_STORAGE_KEY, JSON.stringify(map));
+  } catch (e) {
+    console.warn("Fan meta storage write failed:", e);
+  }
+}
+
+function mergeFanMetaList(list) {
+  const map = getFanMetaMap();
+  return (list || []).map((item) => {
+    const fallback = map[String(item.record_no)] || {};
+    const merged = { ...item };
+    FAN_FIELD_DEFS.forEach(({ key }) => {
+      const remoteVal = item[key];
+      const fallbackVal = fallback[key];
+      const val = (remoteVal !== undefined && remoteVal !== null && remoteVal !== '')
+        ? parseFloat(remoteVal)
+        : (fallbackVal !== undefined && fallbackVal !== null && fallbackVal !== '' ? parseFloat(fallbackVal) : 0);
+      merged[key] = Number.isNaN(val) ? 0 : val;
+    });
+    const remoteWorkerQty = item.worker_calc_qty;
+    const fallbackWorkerQty = fallback.worker_calc_qty;
+    const parsedWorkerQty = (remoteWorkerQty !== undefined && remoteWorkerQty !== null && remoteWorkerQty !== '')
+      ? parseFloat(remoteWorkerQty)
+      : (fallbackWorkerQty !== undefined && fallbackWorkerQty !== null && fallbackWorkerQty !== '' ? parseFloat(fallbackWorkerQty) : 0);
+    merged.worker_calc_qty = Number.isNaN(parsedWorkerQty) ? 0 : parsedWorkerQty;
+    return merged;
+  });
+}
+
+function getFanInputs() {
+  const result = {};
+  let sum = 0;
+
+  FAN_FIELD_DEFS.forEach(({ id, key }) => {
+    const raw = document.getElementById(id)?.value;
+    const parsed = (raw !== undefined && raw !== null && String(raw).trim() !== '') ? parseFloat(raw) : 0;
+    const safeVal = Number.isNaN(parsed) ? 0 : parsed;
+    result[key] = safeVal;
+    sum += safeVal;
+  });
+
+  const totalFanSum = computeTotalFanSum(result);
+  return { values: result, sum, totalFanSum };
+}
+
+function updateFanDisplays() {
+  const { values, totalFanSum } = getFanInputs();
+
+  FAN_FIELD_DEFS.forEach(({ key, multiplier, textId }) => {
+    const textEl = document.getElementById(textId);
+    if (textEl) {
+      const product = (values[key] || 0) * multiplier;
+      textEl.textContent = `(${formatNumber(product, 2)} ဖန်)`;
+    }
+  });
+
+  const totalFanSumEl = document.getElementById('field-total-fan-sum');
+  if (totalFanSumEl) {
+    totalFanSumEl.textContent = `${formatNumber(totalFanSum, 2)} ဖန်`;
+  }
+
+  const workerCalcQtyInput = document.getElementById('field-worker-calc-qty');
+  if (workerCalcQtyInput) {
+    const hintVal = totalFanSum > 0 ? ((totalFanSum / 9) * 2) : 0;
+    workerCalcQtyInput.placeholder = totalFanSum > 0 ? formatNumber(hintVal, 2) : "0.00";
+  }
+
+  return totalFanSum;
+}
+
+function syncTotalLimeFromFans() {
+  const { sum } = getFanInputs();
+  const limeQtyInput = document.getElementById('field-lime-quantity');
+  if (limeQtyInput) {
+    limeQtyInput.value = sum;
+  }
+
+  updateFanDisplays();
+  calculateValues();
+}
 
 // Load initial local cache if available
 function getLocalRecords() {
@@ -317,11 +429,73 @@ function renderApp() {
               </div>
             </div>
 
+            <!-- 5a. (၈)ဖန် စီးရေ -->
+            <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
+              <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.fan8Qty}</label>
+              <div class="flex items-center gap-2.5 w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0 justify-end">
+                <span id="calc-fan-8-text" class="text-xs text-emerald-600 font-bold whitespace-nowrap overflow-hidden text-ellipsis">(0 ဖန်)</span>
+                <input type="number" id="field-fan-8" step="any" min="0" placeholder="0" class="block w-24 sm:w-28 h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right shrink-0" />
+              </div>
+            </div>
+
+            <!-- 5b. (၉)ဖန် စီးရေ -->
+            <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
+              <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.fan9Qty}</label>
+              <div class="flex items-center gap-2.5 w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0 justify-end">
+                <span id="calc-fan-9-text" class="text-xs text-emerald-600 font-bold whitespace-nowrap overflow-hidden text-ellipsis">(0 ဖန်)</span>
+                <input type="number" id="field-fan-9" step="any" min="0" placeholder="0" class="block w-24 sm:w-28 h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right shrink-0" />
+              </div>
+            </div>
+
+            <!-- 5c. (၁၀)ဖန် စီးရေ -->
+            <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
+              <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.fan10Qty}</label>
+              <div class="flex items-center gap-2.5 w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0 justify-end">
+                <span id="calc-fan-10-text" class="text-xs text-emerald-600 font-bold whitespace-nowrap overflow-hidden text-ellipsis">(0 ဖန်)</span>
+                <input type="number" id="field-fan-10" step="any" min="0" placeholder="0" class="block w-24 sm:w-28 h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right shrink-0" />
+              </div>
+            </div>
+
+            <!-- 5d. (၁၁)ဖန် စီးရေ -->
+            <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
+              <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.fan11Qty}</label>
+              <div class="flex items-center gap-2.5 w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0 justify-end">
+                <span id="calc-fan-11-text" class="text-xs text-emerald-600 font-bold whitespace-nowrap overflow-hidden text-ellipsis">(0 ဖန်)</span>
+                <input type="number" id="field-fan-11" step="any" min="0" placeholder="0" class="block w-24 sm:w-28 h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right shrink-0" />
+              </div>
+            </div>
+
+            <!-- 5e. (၁၂)ဖန် စီးရေ -->
+            <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
+              <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.fan12Qty}</label>
+              <div class="flex items-center gap-2.5 w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0 justify-end">
+                <span id="calc-fan-12-text" class="text-xs text-emerald-600 font-bold whitespace-nowrap overflow-hidden text-ellipsis">(0 ဖန်)</span>
+                <input type="number" id="field-fan-12" step="any" min="0" placeholder="0" class="block w-24 sm:w-28 h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right shrink-0" />
+              </div>
+            </div>
+
+            <!-- 5f. (၁၃)ဖန် စီးရေ -->
+            <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
+              <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.fan13Qty}</label>
+              <div class="flex items-center gap-2.5 w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0 justify-end">
+                <span id="calc-fan-13-text" class="text-xs text-emerald-600 font-bold whitespace-nowrap overflow-hidden text-ellipsis">(0 ဖန်)</span>
+                <input type="number" id="field-fan-13" step="any" min="0" placeholder="0" class="block w-24 sm:w-28 h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right shrink-0" />
+              </div>
+            </div>
+
+            <!-- 5g. စုစုပေါင်း ဖန် -->
+            <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
+              <label class="text-xs sm:text-sm font-semibold text-blue-600 text-left">${STRINGS.totalFanQty}</label>
+              <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0 text-right">
+                <span id="field-total-fan-sum" class="text-sm font-bold text-blue-600">0 ဖန်</span>
+              </div>
+            </div>
+
             <!-- 6. စုစုပေါင်း ထုံးစီးရေ -->
             <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
               <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.limeQuantity} <span class="text-rose-500">*</span></label>
               <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
-                <input type="number" id="field-lime-quantity" step="1" min="0" required placeholder="0" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+                <input type="number" id="field-lime-quantity" step="any" min="0" required placeholder="0" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
               </div>
             </div>
 
@@ -330,6 +504,14 @@ function renderApp() {
               <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.workerRate} <span class="text-rose-500">*</span></label>
               <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
                 <input type="number" id="field-worker-rate" step="any" min="0" required placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+              </div>
+            </div>
+
+            <!-- 7b. လုပ်သားခတွက်ရန်စီးရေ -->
+            <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
+              <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.workerCalcQty} <span class="text-rose-500">*</span></label>
+              <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
+                <input type="number" id="field-worker-calc-qty" step="any" min="0" required placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
               </div>
             </div>
 
@@ -640,8 +822,9 @@ function calculateCollectAmount(calcLimePriceTBH, calcTotalMmK, exchangeRate, ra
 
 // Calculations Logic
 function calculateValues() {
-  const limeQty = parseFloat(document.getElementById('field-lime-quantity')?.value) || 0;
+  const { totalFanSum } = getFanInputs();
   const workerRate = parseFloat(document.getElementById('field-worker-rate')?.value) || 0;
+  const workerCalcQty = parseFloat(document.getElementById('field-worker-calc-qty')?.value) || 0;
   const stoneRate = parseFloat(document.getElementById('field-stone-rate')?.value) || 0;
   const stoneQty = parseFloat(document.getElementById('field-stone-quantity')?.value) || 0;
   const woodRate = parseFloat(document.getElementById('field-wood-rate')?.value) || 0;
@@ -652,8 +835,8 @@ function calculateValues() {
   
   const kyatInputVal = document.getElementById('field-kyat-amount')?.value;
 
-  // A. လုပ်သားခ = လုပ်သားခ × (ထုံးစီးရေ × 2)
-  const calcWorker = workerRate * (limeQty * 2);
+  // A. လုပ်သားခ = လုပ်သားခ × လုပ်သားခတွက်ရန်စီးရေ
+  const calcWorker = workerRate * workerCalcQty;
 
   // B. ကျောက်ဖိုး = ကျောက်ဖိုး × ကျောက်စီးရေ
   const calcStone = stoneRate * stoneQty;
@@ -667,8 +850,8 @@ function calculateValues() {
   // E. စုစုပေါင်း (MMK) = လုပ်သားခ + ကျောက်ဖိုး + ထင်းဖိုး + ဖိုဆရာခ
   const calcTotalMmK = calcWorker + calcStone + calcWood + calcFurnace;
 
-  // F. ထုံးဖိုး (TBH) = ထုံးဈေး × ထုံးစီးရေ
-  const calcLimePriceTBH = limePrice * limeQty;
+  // F. ထုံးဖိုး (TBH) = စုစုပေါင်းဖန် × ထုံးဈေး(၁ ဖန်)
+  const calcLimePriceTBH = totalFanSum * limePrice;
 
   // G. Collect Amount (TBH)
   const calcCollectAmount = calculateCollectAmount(calcLimePriceTBH, calcTotalMmK, exchangeRate, kyatInputVal);
@@ -734,7 +917,7 @@ async function fetchRecords() {
           statusPill.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span> ${STRINGS.supabaseTableMissing}`;
           statusPill.className = "inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200";
         }
-        records = getLocalRecords();
+        records = mergeFanMetaList(getLocalRecords());
         renderRecordsList(records);
         updateDashboardSummaries(records);
         if (!editingId) {
@@ -746,7 +929,7 @@ async function fetchRecords() {
 
       console.error("Supabase query error:", error);
       showToast(STRINGS.errorGeneric, 'error');
-      records = getLocalRecords();
+      records = mergeFanMetaList(getLocalRecords());
       renderRecordsList(records);
       updateDashboardSummaries(records);
       return;
@@ -760,7 +943,7 @@ async function fetchRecords() {
       statusPill.className = "inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200";
     }
 
-    records = data || [];
+    records = mergeFanMetaList(data || []);
     saveLocalRecords(records); // cache locally as well
     renderRecordsList(records);
     updateDashboardSummaries(records);
@@ -784,7 +967,7 @@ function handleTableMissingFallback() {
   }
   const missingBanner = document.getElementById('banner-table-missing');
   if (missingBanner) missingBanner.classList.remove('hidden');
-  records = getLocalRecords();
+  records = mergeFanMetaList(getLocalRecords());
   renderRecordsList(records);
   updateDashboardSummaries(records);
   if (!editingId) {
@@ -803,7 +986,9 @@ function updateDashboardSummaries(dataList) {
 
   dataList.forEach(r => {
     const limeQty = parseFloat(r.lime_quantity) || 0;
+    const totalFanSum = computeTotalFanSum(r);
     const workerRate = parseFloat(r.worker_rate) || 0;
+    const workerCalcQty = parseFloat(r.worker_calc_qty) || 0;
     const stoneRate = parseFloat(r.stone_rate) || 0;
     const stoneQty = parseFloat(r.stone_quantity) || 0;
     const woodRate = parseFloat(r.wood_rate) || 0;
@@ -811,14 +996,12 @@ function updateDashboardSummaries(dataList) {
     const furnaceFee = parseFloat(r.furnace_fee) || 0;
     const limePrice = parseFloat(r.lime_price) || 0;
     const exchangeRate = parseFloat(r.exchange_rate) || 0;
-    const hasKyat = r.kyat_amount !== null && r.kyat_amount !== undefined && r.kyat_amount !== '';
-    const kyatAmount = hasKyat ? parseFloat(r.kyat_amount) || 0 : 0;
 
-    const calcWorker = workerRate * (limeQty * 2);
+    const calcWorker = workerRate * workerCalcQty;
     const calcStone = stoneRate * stoneQty;
     const calcWood = woodRate * woodQty;
     const calcTotalMmK = calcWorker + calcStone + calcWood + furnaceFee;
-    const calcLimePrice = limePrice * limeQty;
+    const calcLimePrice = totalFanSum * limePrice;
 
     const calcCollect = calculateCollectAmount(calcLimePrice, calcTotalMmK, exchangeRate, r.kyat_amount);
 
@@ -862,7 +1045,9 @@ function renderRecordsList(dataList) {
 
   container.innerHTML = dataList.map(r => {
     const limeQty = parseFloat(r.lime_quantity) || 0;
+    const totalFanSum = computeTotalFanSum(r);
     const workerRate = parseFloat(r.worker_rate) || 0;
+    const workerCalcQty = parseFloat(r.worker_calc_qty) || 0;
     const stoneRate = parseFloat(r.stone_rate) || 0;
     const stoneQty = parseFloat(r.stone_quantity) || 0;
     const woodRate = parseFloat(r.wood_rate) || 0;
@@ -870,14 +1055,12 @@ function renderRecordsList(dataList) {
     const furnaceFee = parseFloat(r.furnace_fee) || 0;
     const limePrice = parseFloat(r.lime_price) || 0;
     const exchangeRate = parseFloat(r.exchange_rate) || 0;
-    const hasKyat = r.kyat_amount !== null && r.kyat_amount !== undefined && r.kyat_amount !== '';
-    const kyatAmount = hasKyat ? parseFloat(r.kyat_amount) || 0 : 0;
 
-    const calcWorker = workerRate * (limeQty * 2);
+    const calcWorker = workerRate * workerCalcQty;
     const calcStone = stoneRate * stoneQty;
     const calcWood = woodRate * woodQty;
     const calcTotalMmK = calcWorker + calcStone + calcWood + furnaceFee;
-    const calcLimePrice = limePrice * limeQty;
+    const calcLimePrice = totalFanSum * limePrice;
 
     const calcCollect = calculateCollectAmount(calcLimePrice, calcTotalMmK, exchangeRate, r.kyat_amount);
 
@@ -983,8 +1166,10 @@ async function handleFormSubmit(e) {
   const endDatetime = document.getElementById('field-end-datetime').value;
   const limeStartDate = document.getElementById('field-lime-start-date').value || null;
   const limeEndDate = document.getElementById('field-lime-end-date').value || null;
+  const { values: fanValues } = getFanInputs();
   const limeQuantity = parseFloat(document.getElementById('field-lime-quantity').value) || 0;
   const workerRate = parseFloat(document.getElementById('field-worker-rate').value) || 0;
+  const workerCalcQty = parseFloat(document.getElementById('field-worker-calc-qty').value) || 0;
   const stoneRate = parseFloat(document.getElementById('field-stone-rate').value) || 0;
   const stoneQuantity = parseFloat(document.getElementById('field-stone-quantity').value) || 0;
   const woodRate = parseFloat(document.getElementById('field-wood-rate').value) || 0;
@@ -997,7 +1182,7 @@ async function handleFormSubmit(e) {
   const kyatAmount = (kyatInputVal !== '' && kyatInputVal !== undefined && kyatInputVal !== null) ? parseFloat(kyatInputVal) : null;
   const note = document.getElementById('field-note').value.trim() || null;
 
-  const payload = {
+  const basePayload = {
     record_no: recordNo,
     start_datetime: startDatetime || null,
     end_datetime: endDatetime || null,
@@ -1017,21 +1202,54 @@ async function handleFormSubmit(e) {
     updated_at: new Date().toISOString()
   };
 
+  const extendedMeta = {
+    ...fanValues,
+    worker_calc_qty: workerCalcQty
+  };
+
+  const payload = {
+    ...basePayload,
+    ...extendedMeta
+  };
+
+  saveFanMetaForRecord(recordNo, extendedMeta);
+
   try {
     if (!isSupabaseTableMissing && window.supabaseClient) {
       // Supabase is ready
+      const isMissingExtendedColumnError = (err) => {
+        if (!err) return false;
+        const msg = err.message || '';
+        return err.code === 'PGRST204' || err.code === '42703' || msg.includes('fan_') || msg.includes('worker_calc_qty');
+      };
+
       if (editingId) {
-        const { error } = await window.supabaseClient
+        let { error } = await window.supabaseClient
           .from('income_records')
           .update(payload)
           .eq('id', editingId);
 
+        if (error && isMissingExtendedColumnError(error)) {
+          const retry = await window.supabaseClient
+            .from('income_records')
+            .update(basePayload)
+            .eq('id', editingId);
+          error = retry.error;
+        }
+
         if (error) throw error;
         showToast(STRINGS.successUpdate, 'success');
       } else {
-        const { error } = await window.supabaseClient
+        let { error } = await window.supabaseClient
           .from('income_records')
           .insert([payload]);
+
+        if (error && isMissingExtendedColumnError(error)) {
+          const retry = await window.supabaseClient
+            .from('income_records')
+            .insert([basePayload]);
+          error = retry.error;
+        }
 
         if (error) throw error;
         showToast(STRINGS.successSave, 'success');
@@ -1109,6 +1327,7 @@ function resetForm() {
   if (submitText) submitText.textContent = STRINGS.saveButton;
   if (btnCancel) btnCancel.classList.add('hidden');
   if (recordNoInput) recordNoInput.value = generateNextRecordNo();
+  updateFanDisplays();
   calculateValues();
 }
 
@@ -1132,8 +1351,20 @@ window.editRecord = function(id) {
   document.getElementById('field-end-datetime').value = record.end_datetime ? record.end_datetime.substring(0, 16) : '';
   document.getElementById('field-lime-start-date').value = record.lime_start_date || '';
   document.getElementById('field-lime-end-date').value = record.lime_end_date || '';
+  FAN_FIELD_DEFS.forEach(({ id: elId, key }) => {
+    const el = document.getElementById(elId);
+    if (el) {
+      const val = parseFloat(record[key]);
+      el.value = (!Number.isNaN(val) && val > 0) ? val : '';
+    }
+  });
   document.getElementById('field-lime-quantity').value = record.lime_quantity ?? '';
   document.getElementById('field-worker-rate').value = record.worker_rate ?? '';
+  const workerCalcQtyEl = document.getElementById('field-worker-calc-qty');
+  if (workerCalcQtyEl) {
+    const wqVal = parseFloat(record.worker_calc_qty);
+    workerCalcQtyEl.value = (record.worker_calc_qty !== null && record.worker_calc_qty !== undefined && !Number.isNaN(wqVal)) ? record.worker_calc_qty : '';
+  }
   document.getElementById('field-stone-rate').value = record.stone_rate ?? '';
   document.getElementById('field-stone-quantity').value = record.stone_quantity ?? '';
   document.getElementById('field-wood-rate').value = record.wood_rate ?? '';
@@ -1144,6 +1375,7 @@ window.editRecord = function(id) {
   document.getElementById('field-kyat-amount').value = (record.kyat_amount !== null && record.kyat_amount !== undefined) ? record.kyat_amount : '';
   document.getElementById('field-note').value = record.note || '';
 
+  updateFanDisplays();
   calculateValues();
   const formCard = document.getElementById('form-card-header');
   if (formCard) {
@@ -1206,7 +1438,9 @@ window.openDetailModal = function(id) {
   if (!r) return;
 
   const limeQty = parseFloat(r.lime_quantity) || 0;
+  const totalFanSum = computeTotalFanSum(r);
   const workerRate = parseFloat(r.worker_rate) || 0;
+  const workerCalcQty = parseFloat(r.worker_calc_qty) || 0;
   const stoneRate = parseFloat(r.stone_rate) || 0;
   const stoneQty = parseFloat(r.stone_quantity) || 0;
   const woodRate = parseFloat(r.wood_rate) || 0;
@@ -1217,11 +1451,11 @@ window.openDetailModal = function(id) {
   const hasKyat = r.kyat_amount !== null && r.kyat_amount !== undefined && r.kyat_amount !== '';
   const kyatAmount = hasKyat ? parseFloat(r.kyat_amount) || 0 : 0;
 
-  const calcWorker = workerRate * (limeQty * 2);
+  const calcWorker = workerRate * workerCalcQty;
   const calcStone = stoneRate * stoneQty;
   const calcWood = woodRate * woodQty;
   const calcTotalMmK = calcWorker + calcStone + calcWood + furnaceFee;
-  const calcLimePrice = limePrice * limeQty;
+  const calcLimePrice = totalFanSum * limePrice;
 
   const calcCollect = calculateCollectAmount(calcLimePrice, calcTotalMmK, exchangeRate, r.kyat_amount);
 
@@ -1239,8 +1473,16 @@ window.openDetailModal = function(id) {
           <div class="col-span-2 pt-1 border-t border-slate-200"><strong class="text-slate-500 block">${STRINGS.limeStartDate} မှ ထိ</strong> ${formatDate(r.lime_start_date)} ~ ${formatDate(r.lime_end_date)}</div>
         </div>
         <div class="grid grid-cols-2 gap-2 text-xs bg-blue-50/50 p-3 rounded-xl border border-blue-100">
-          <div><strong class="text-slate-500 block">${STRINGS.limeQuantity}</strong> ${formatNumber(limeQty, 0)}</div>
+          <div><strong class="text-slate-500 block">${STRINGS.fan8Qty}</strong> ${formatNumber(parseFloat(r.fan_8_qty) || 0)}</div>
+          <div><strong class="text-slate-500 block">${STRINGS.fan9Qty}</strong> ${formatNumber(parseFloat(r.fan_9_qty) || 0)}</div>
+          <div><strong class="text-slate-500 block">${STRINGS.fan10Qty}</strong> ${formatNumber(parseFloat(r.fan_10_qty) || 0)}</div>
+          <div><strong class="text-slate-500 block">${STRINGS.fan11Qty}</strong> ${formatNumber(parseFloat(r.fan_11_qty) || 0)}</div>
+          <div><strong class="text-slate-500 block">${STRINGS.fan12Qty}</strong> ${formatNumber(parseFloat(r.fan_12_qty) || 0)}</div>
+          <div><strong class="text-slate-500 block">${STRINGS.fan13Qty}</strong> ${formatNumber(parseFloat(r.fan_13_qty) || 0)}</div>
+          <div><strong class="text-slate-500 block">${STRINGS.totalFanQty}</strong> ${formatNumber(totalFanSum, 2)} ဖန်</div>
+          <div><strong class="text-slate-500 block">${STRINGS.limeQuantity}</strong> ${formatNumber(limeQty)}</div>
           <div><strong class="text-slate-500 block">${STRINGS.workerRate}</strong> ${formatNumber(workerRate)}</div>
+          <div><strong class="text-slate-500 block">${STRINGS.workerCalcQty}</strong> ${formatNumber(workerCalcQty)}</div>
           <div><strong class="text-slate-500 block">${STRINGS.stoneRate}</strong> ${formatNumber(stoneRate)}</div>
           <div><strong class="text-slate-500 block">${STRINGS.stoneQuantity}</strong> ${formatNumber(stoneQty, 0)}</div>
           <div><strong class="text-slate-500 block">${STRINGS.woodRate}</strong> ${formatNumber(woodRate)}</div>
@@ -1338,7 +1580,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Event Listeners for Live Calculations
   const calcInputs = [
-    'field-lime-quantity', 'field-worker-rate', 'field-stone-rate', 
+    'field-lime-quantity', 'field-worker-rate', 'field-worker-calc-qty', 'field-stone-rate', 
     'field-stone-quantity', 'field-wood-rate', 'field-wood-quantity', 
     'field-furnace-fee', 'field-lime-price', 'field-exchange-rate', 'field-kyat-amount'
   ];
@@ -1348,6 +1590,15 @@ document.addEventListener('DOMContentLoaded', () => {
     if (el) {
       el.addEventListener('input', calculateValues);
       el.addEventListener('change', calculateValues);
+    }
+  });
+
+  // Auto-sum (8) to (13) fan inputs into total lime quantity
+  FAN_FIELD_DEFS.forEach(({ id }) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener('input', syncTotalLimeFromFans);
+      el.addEventListener('change', syncTotalLimeFromFans);
     }
   });
 

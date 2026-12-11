@@ -34,14 +34,22 @@ const STRINGS = {
   endDatetime: "ဖိုပိတ် ရက်",
   limeStartDate: "ထုံးထုတ်ရက် မှ",
   limeEndDate: "ထိ",
+  fan8Qty: "(၈)ဖန် စီးရေ",
+  fan9Qty: "(၉)ဖန် စီးရေ",
+  fan10Qty: "(၁၀)ဖန် စီးရေ",
+  fan11Qty: "(၁၁)ဖန် စီးရေ",
+  fan12Qty: "(၁၂)ဖန် စီးရေ",
+  fan13Qty: "(၁၃)ဖန် စီးရေ",
+  totalFanQty: "စုစုပေါင်း ဖန်",
   limeQuantity: "စုစုပေါင်း ထုံးစီးရေ",
   workerRate: "လုပ်သားခ",
+  workerCalcQty: "လုပ်သားခတွက်ရန်စီးရေ",
   stoneRate: "ကျောက်ဖိုး",
   stoneQuantity: "ကျောက်စီးရေ",
   woodRate: "ထင်းဖိုး",
   woodQuantity: "ထင်းစီးရေ",
   furnaceFee: "ဖိုဆရာခ",
-  limePrice: "ထုံးဈေး",
+  limePrice: "ထုံးဈေး(၁ ဖန်)",
   exchangeRate: "ငွေလဲဈေး",
   kyatAmount: "ကျပ်ငွေ",
   formTotalMmK: "စုစုပေါင်း ကျပ်ငွေ (MMK)",
@@ -126,8 +134,15 @@ CREATE TABLE IF NOT EXISTS public.income_records (
     end_datetime TIMESTAMPTZ,
     lime_start_date DATE,
     lime_end_date DATE,
+    fan_8_qty NUMERIC DEFAULT 0,
+    fan_9_qty NUMERIC DEFAULT 0,
+    fan_10_qty NUMERIC DEFAULT 0,
+    fan_11_qty NUMERIC DEFAULT 0,
+    fan_12_qty NUMERIC DEFAULT 0,
+    fan_13_qty NUMERIC DEFAULT 0,
     lime_quantity NUMERIC DEFAULT 0,
     worker_rate NUMERIC DEFAULT 0,
+    worker_calc_qty NUMERIC DEFAULT 0,
     stone_rate NUMERIC DEFAULT 0,
     stone_quantity NUMERIC DEFAULT 0,
     wood_rate NUMERIC DEFAULT 0,
@@ -140,6 +155,15 @@ CREATE TABLE IF NOT EXISTS public.income_records (
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Add columns if table already exists
+ALTER TABLE public.income_records ADD COLUMN IF NOT EXISTS fan_8_qty NUMERIC DEFAULT 0;
+ALTER TABLE public.income_records ADD COLUMN IF NOT EXISTS fan_9_qty NUMERIC DEFAULT 0;
+ALTER TABLE public.income_records ADD COLUMN IF NOT EXISTS fan_10_qty NUMERIC DEFAULT 0;
+ALTER TABLE public.income_records ADD COLUMN IF NOT EXISTS fan_11_qty NUMERIC DEFAULT 0;
+ALTER TABLE public.income_records ADD COLUMN IF NOT EXISTS fan_12_qty NUMERIC DEFAULT 0;
+ALTER TABLE public.income_records ADD COLUMN IF NOT EXISTS fan_13_qty NUMERIC DEFAULT 0;
+ALTER TABLE public.income_records ADD COLUMN IF NOT EXISTS worker_calc_qty NUMERIC DEFAULT 0;
 
 -- 2. Create index for fast lookups
 CREATE INDEX IF NOT EXISTS idx_income_records_record_no ON public.income_records(record_no);
