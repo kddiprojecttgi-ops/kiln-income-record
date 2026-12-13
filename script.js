@@ -135,6 +135,18 @@ function getFanInputs() {
   return { values: result, sum, totalFanSum };
 }
 
+function computeWorkerCalcTotal(values) {
+  if (!values) return 0;
+  const f8 = Number(values.fan_8_qty) || 0;
+  const f9 = Number(values.fan_9_qty) || 0;
+  const f10 = Number(values.fan_10_qty) || 0;
+  const f11 = Number(values.fan_11_qty) || 0;
+  const f12 = Number(values.fan_12_qty) || 0;
+  const f13 = Number(values.fan_13_qty) || 0;
+  const total = (f8 * 2) + (f9 * 2) + (f10 * 2) + (f11 * 3) + (f12 * 3) + (f13 * 3);
+  return Math.round(total * 1000000) / 1000000;
+}
+
 function updateFanDisplays() {
   const { values, totalFanSum } = getFanInputs();
 
@@ -151,20 +163,19 @@ function updateFanDisplays() {
     totalFanSumEl.textContent = `${formatNumber(totalFanSum, 2)} ဖန်`;
   }
 
-  const workerCalcQtyInput = document.getElementById('field-worker-calc-qty');
-  if (workerCalcQtyInput) {
-    const hintVal = totalFanSum > 0 ? ((totalFanSum / 9) * 2) : 0;
-    workerCalcQtyInput.placeholder = totalFanSum > 0 ? formatNumber(hintVal, 2) : "0.00";
-  }
-
   return totalFanSum;
 }
 
 function syncTotalLimeFromFans() {
-  const { sum } = getFanInputs();
+  const { values, sum } = getFanInputs();
   const limeQtyInput = document.getElementById('field-lime-quantity');
   if (limeQtyInput) {
     limeQtyInput.value = sum;
+  }
+
+  const workerCalcQtyInput = document.getElementById('field-worker-calc-qty');
+  if (workerCalcQtyInput) {
+    workerCalcQtyInput.value = computeWorkerCalcTotal(values);
   }
 
   updateFanDisplays();
@@ -503,7 +514,7 @@ function renderApp() {
             <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
               <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.workerRate} <span class="text-rose-500">*</span></label>
               <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
-                <input type="number" id="field-worker-rate" step="any" min="0" required placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+                <input type="number" id="field-worker-rate" step="any" min="0" required value="150000" placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
               </div>
             </div>
 
@@ -519,7 +530,7 @@ function renderApp() {
             <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
               <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.stoneRate} <span class="text-rose-500">*</span></label>
               <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
-                <input type="number" id="field-stone-rate" step="any" min="0" required placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+                <input type="number" id="field-stone-rate" step="any" min="0" required value="160000" placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
               </div>
             </div>
 
@@ -535,7 +546,7 @@ function renderApp() {
             <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
               <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.woodRate} <span class="text-rose-500">*</span></label>
               <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
-                <input type="number" id="field-wood-rate" step="any" min="0" required placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+                <input type="number" id="field-wood-rate" step="any" min="0" required value="300000" placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
               </div>
             </div>
 
@@ -547,19 +558,19 @@ function renderApp() {
               </div>
             </div>
 
-            <!-- 12. ဖိုဆရာခ -->
+            <!-- 12. အခြားကုန်ကျစရိတ် (ဖိုဆရာခအပါ) -->
             <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
               <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.furnaceFee} <span class="text-rose-500">*</span></label>
               <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
-                <input type="number" id="field-furnace-fee" step="any" min="0" required placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+                <input type="number" id="field-furnace-fee" step="any" min="0" required value="300000" placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
               </div>
             </div>
 
-            <!-- 13. ထုံးဈေး -->
+            <!-- 13. ထုံးဈေး(၁ ဖန်) -->
             <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
               <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.limePrice} <span class="text-rose-500">*</span></label>
               <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
-                <input type="number" id="field-lime-price" step="any" min="0" required placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+                <input type="number" id="field-lime-price" step="any" min="0" required value="2500" placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
               </div>
             </div>
 
@@ -1574,6 +1585,7 @@ function handleSearch(e) {
 // Initialize Application Event Listeners & Boot
 document.addEventListener('DOMContentLoaded', () => {
   renderApp();
+  calculateValues();
 
   // Initial fetch
   fetchRecords();

@@ -48,7 +48,7 @@ const STRINGS = {
   stoneQuantity: "ကျောက်စီးရေ",
   woodRate: "ထင်းဖိုး",
   woodQuantity: "ထင်းစီးရေ",
-  furnaceFee: "ဖိုဆရာခ",
+  furnaceFee: "အခြားကုန်ကျစရိတ် (ဖိုဆရာခအပါ)",
   limePrice: "ထုံးဈေး(၁ ဖန်)",
   exchangeRate: "ငွေလဲဈေး",
   kyatAmount: "ကျပ်ငွေ",

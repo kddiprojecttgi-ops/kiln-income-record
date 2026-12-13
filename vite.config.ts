@@ -12,6 +12,7 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
+        injectRegister: 'inline',
         includeAssets: [
           'favicon.ico',
           'favicon-16x16.png',
@@ -87,9 +88,41 @@ export default defineConfig(() => {
         },
         devOptions: {
           enabled: true,
-          type: 'module',
+          type: 'classic',
         },
       }),
+      {
+        name: 'serve-register-sw-fallback',
+        apply: 'serve',
+        configureServer(server) {
+          server.middlewares.use((req, res, next) => {
+            if (req.url === '/registerSW.js' || req.url?.startsWith('/registerSW.js?')) {
+              res.statusCode = 200;
+              res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+              res.setHeader('Cache-Control', 'no-store');
+              res.end("if('serviceWorker' in navigator){navigator.serviceWorker.register('/dev-sw.js?dev-sw',{scope:'/',type:'classic'})}");
+              return;
+            }
+            if (req.url === '/@vite-plugin-pwa/pwa-entry-point-loaded' || req.url?.startsWith('/@vite-plugin-pwa/pwa-entry-point-loaded?')) {
+              res.statusCode = 200;
+              res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+              res.setHeader('Cache-Control', 'no-store');
+              res.end("export default function registerDevSW(){if('serviceWorker' in navigator){navigator.serviceWorker.register('/dev-sw.js?dev-sw',{scope:'/',type:'classic'});}}");
+              return;
+            }
+            next();
+          });
+        },
+        transformIndexHtml: {
+          order: 'post',
+          handler(html: string) {
+            return html.replace(
+              /<script id="vite-plugin-pwa:register-dev-sw"[\s\S]*?<\/script>/,
+              `<script id="vite-plugin-pwa:register-dev-sw">if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/dev-sw.js?dev-sw',{scope:'/',type:'classic'})})}</script>`
+            );
+          },
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
