@@ -236,11 +236,12 @@ function formatDate(dateInput) {
   return `${day}-${month}-${year}`;
 }
 
-// Helper: Format Number with commas and up to 2 decimal places
+// Helper: Format Number with commas and up to 2 decimal places in 000,000,000 format
 function formatNumber(num, decimals = 2) {
   if (num === null || num === undefined || isNaN(num)) return "0";
   const n = parseFloat(num);
   return n.toLocaleString('en-US', {
+    useGrouping: true,
     minimumFractionDigits: 0,
     maximumFractionDigits: decimals
   });
@@ -445,7 +446,7 @@ function renderApp() {
               <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.fan8Qty}</label>
               <div class="flex items-center gap-2.5 w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0 justify-end">
                 <span id="calc-fan-8-text" class="text-xs text-emerald-600 font-bold whitespace-nowrap overflow-hidden text-ellipsis">(0 ဖန်)</span>
-                <input type="number" id="field-fan-8" step="any" min="0" placeholder="0" class="block w-24 sm:w-28 h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right shrink-0" />
+                <input type="number" id="field-fan-8" inputmode="numeric" pattern="[0-9]*" step="any" min="0" placeholder="0" class="block w-24 sm:w-28 h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right shrink-0" />
               </div>
             </div>
 
@@ -454,7 +455,7 @@ function renderApp() {
               <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.fan9Qty}</label>
               <div class="flex items-center gap-2.5 w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0 justify-end">
                 <span id="calc-fan-9-text" class="text-xs text-emerald-600 font-bold whitespace-nowrap overflow-hidden text-ellipsis">(0 ဖန်)</span>
-                <input type="number" id="field-fan-9" step="any" min="0" placeholder="0" class="block w-24 sm:w-28 h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right shrink-0" />
+                <input type="number" id="field-fan-9" inputmode="numeric" pattern="[0-9]*" step="any" min="0" placeholder="0" class="block w-24 sm:w-28 h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right shrink-0" />
               </div>
             </div>
 
@@ -463,7 +464,7 @@ function renderApp() {
               <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.fan10Qty}</label>
               <div class="flex items-center gap-2.5 w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0 justify-end">
                 <span id="calc-fan-10-text" class="text-xs text-emerald-600 font-bold whitespace-nowrap overflow-hidden text-ellipsis">(0 ဖန်)</span>
-                <input type="number" id="field-fan-10" step="any" min="0" placeholder="0" class="block w-24 sm:w-28 h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right shrink-0" />
+                <input type="number" id="field-fan-10" inputmode="numeric" pattern="[0-9]*" step="any" min="0" placeholder="0" class="block w-24 sm:w-28 h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right shrink-0" />
               </div>
             </div>
 
@@ -472,7 +473,7 @@ function renderApp() {
               <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.fan11Qty}</label>
               <div class="flex items-center gap-2.5 w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0 justify-end">
                 <span id="calc-fan-11-text" class="text-xs text-emerald-600 font-bold whitespace-nowrap overflow-hidden text-ellipsis">(0 ဖန်)</span>
-                <input type="number" id="field-fan-11" step="any" min="0" placeholder="0" class="block w-24 sm:w-28 h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right shrink-0" />
+                <input type="number" id="field-fan-11" inputmode="numeric" pattern="[0-9]*" step="any" min="0" placeholder="0" class="block w-24 sm:w-28 h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right shrink-0" />
               </div>
             </div>
 
@@ -481,7 +482,7 @@ function renderApp() {
               <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.fan12Qty}</label>
               <div class="flex items-center gap-2.5 w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0 justify-end">
                 <span id="calc-fan-12-text" class="text-xs text-emerald-600 font-bold whitespace-nowrap overflow-hidden text-ellipsis">(0 ဖန်)</span>
-                <input type="number" id="field-fan-12" step="any" min="0" placeholder="0" class="block w-24 sm:w-28 h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right shrink-0" />
+                <input type="number" id="field-fan-12" inputmode="numeric" pattern="[0-9]*" step="any" min="0" placeholder="0" class="block w-24 sm:w-28 h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right shrink-0" />
               </div>
             </div>
 
@@ -490,7 +491,7 @@ function renderApp() {
               <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.fan13Qty}</label>
               <div class="flex items-center gap-2.5 w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0 justify-end">
                 <span id="calc-fan-13-text" class="text-xs text-emerald-600 font-bold whitespace-nowrap overflow-hidden text-ellipsis">(0 ဖန်)</span>
-                <input type="number" id="field-fan-13" step="any" min="0" placeholder="0" class="block w-24 sm:w-28 h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right shrink-0" />
+                <input type="number" id="field-fan-13" inputmode="numeric" pattern="[0-9]*" step="any" min="0" placeholder="0" class="block w-24 sm:w-28 h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right shrink-0" />
               </div>
             </div>
 
@@ -506,7 +507,7 @@ function renderApp() {
             <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
               <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.limeQuantity} <span class="text-rose-500">*</span></label>
               <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
-                <input type="number" id="field-lime-quantity" step="any" min="0" required placeholder="0" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+                <input type="number" id="field-lime-quantity" inputmode="numeric" pattern="[0-9]*" step="any" min="0" required placeholder="0" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
               </div>
             </div>
 
@@ -514,7 +515,7 @@ function renderApp() {
             <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
               <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.workerRate} <span class="text-rose-500">*</span></label>
               <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
-                <input type="number" id="field-worker-rate" step="any" min="0" required value="150000" placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+                <input type="number" id="field-worker-rate" inputmode="numeric" pattern="[0-9]*" step="any" min="0" required value="150000" placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
               </div>
             </div>
 
@@ -522,7 +523,7 @@ function renderApp() {
             <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
               <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.workerCalcQty} <span class="text-rose-500">*</span></label>
               <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
-                <input type="number" id="field-worker-calc-qty" step="any" min="0" required placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+                <input type="number" id="field-worker-calc-qty" inputmode="numeric" pattern="[0-9]*" step="any" min="0" required placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
               </div>
             </div>
 
@@ -530,7 +531,7 @@ function renderApp() {
             <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
               <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.stoneRate} <span class="text-rose-500">*</span></label>
               <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
-                <input type="number" id="field-stone-rate" step="any" min="0" required value="160000" placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+                <input type="number" id="field-stone-rate" inputmode="numeric" pattern="[0-9]*" step="any" min="0" required value="160000" placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
               </div>
             </div>
 
@@ -538,7 +539,7 @@ function renderApp() {
             <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
               <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.stoneQuantity} <span class="text-rose-500">*</span></label>
               <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
-                <input type="number" id="field-stone-quantity" step="1" min="0" required placeholder="0" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+                <input type="number" id="field-stone-quantity" inputmode="numeric" pattern="[0-9]*" step="1" min="0" required placeholder="0" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
               </div>
             </div>
 
@@ -546,7 +547,7 @@ function renderApp() {
             <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
               <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.woodRate} <span class="text-rose-500">*</span></label>
               <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
-                <input type="number" id="field-wood-rate" step="any" min="0" required value="300000" placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+                <input type="number" id="field-wood-rate" inputmode="numeric" pattern="[0-9]*" step="any" min="0" required value="300000" placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
               </div>
             </div>
 
@@ -554,7 +555,7 @@ function renderApp() {
             <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
               <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.woodQuantity} <span class="text-rose-500">*</span></label>
               <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
-                <input type="number" id="field-wood-quantity" step="1" min="0" required placeholder="0" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+                <input type="number" id="field-wood-quantity" inputmode="numeric" pattern="[0-9]*" step="1" min="0" required placeholder="0" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
               </div>
             </div>
 
@@ -562,7 +563,7 @@ function renderApp() {
             <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
               <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.furnaceFee} <span class="text-rose-500">*</span></label>
               <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
-                <input type="number" id="field-furnace-fee" step="any" min="0" required value="300000" placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+                <input type="number" id="field-furnace-fee" inputmode="numeric" pattern="[0-9]*" step="any" min="0" required value="300000" placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
               </div>
             </div>
 
@@ -570,7 +571,7 @@ function renderApp() {
             <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
               <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.limePrice} <span class="text-rose-500">*</span></label>
               <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
-                <input type="number" id="field-lime-price" step="any" min="0" required value="2500" placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+                <input type="number" id="field-lime-price" inputmode="numeric" pattern="[0-9]*" step="any" min="0" required value="2500" placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
               </div>
             </div>
 
@@ -578,7 +579,7 @@ function renderApp() {
             <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
               <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.exchangeRate} <span class="text-rose-500">*</span></label>
               <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
-                <input type="number" id="field-exchange-rate" step="any" min="0" required placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+                <input type="number" id="field-exchange-rate" inputmode="numeric" pattern="[0-9]*" step="any" min="0" required placeholder="0.00" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
               </div>
             </div>
 
@@ -586,7 +587,7 @@ function renderApp() {
             <div class="flex items-center justify-between gap-4 py-2 border-b border-slate-100">
               <label class="text-xs sm:text-sm font-semibold text-slate-700 text-left">${STRINGS.kyatAmount}</label>
               <div class="w-44 min-[420px]:w-52 sm:w-64 md:w-72 shrink-0">
-                <input type="number" id="field-kyat-amount" step="any" placeholder="ချန်လှပ်နိုင်သည်" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
+                <input type="number" id="field-kyat-amount" inputmode="numeric" pattern="[0-9]*" step="any" placeholder="ချန်လှပ်နိုင်သည်" class="block w-full h-[42px] px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition box-border text-right" />
               </div>
             </div>
 
