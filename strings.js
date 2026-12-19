@@ -5,22 +5,16 @@
 
 const STRINGS = {
   appTitle: "ဝင်ငွေစာရင်း",
-  appSubtitle: "",
   dbStatusLabel: "Database status:",
   
   // Navigation & Actions
   addNewRecord: "မှတ်တမ်းသစ် ထည့်မည်",
-  viewRecords: "စာရင်းအားလုံး ကြည့်ရန်",
   sqlSetupGuide: "Supabase SQL Setup",
   refresh: "အသစ်ပြန်လုပ်ရန်",
   searchPlaceholder: "မှတ်တမ်းများ ရှာဖွေရန် (အမှတ်စဉ်၊ မှတ်ချက်...)",
-  filterAll: "အားလုံး",
   
   // Dashboard Summary Cards
   summaryTotalRecords: "စုစုပေါင်း မှတ်တမ်း",
-  summaryTotalLimeQty: "စုစုပေါင်း ထုံးစီးရေ",
-  summaryTotalMmK: "စုစုပေါင်း ကျပ်ငွေ (MMK)",
-  summaryTotalLimePrice: "စုစုပေါင်း ထုံးဖိုး (TBH)",
   summaryTotalCollect: "အသားတင်ဝင်ငွေ",
 
   // Form Fields & Labels
@@ -52,9 +46,6 @@ const STRINGS = {
   limePrice: "ထုံးဈေး(၁ ဖန်)",
   exchangeRate: "ငွေလဲဈေး",
   kyatAmount: "ကျပ်ငွေ",
-  formTotalMmK: "စုစုပေါင်း ကျပ်ငွေ (MMK)",
-  formTotalLimePrice: "စုစုပေါင်း ထုံးဖိုး (TBH)",
-  formCollectAmount: "Collect Amount (TBH)",
   note: "မှတ်ချက်",
 
   // Form Buttons
@@ -75,7 +66,6 @@ const STRINGS = {
   viewDetails: "အသေးစိတ်ကြည့်ရန်",
   editRecord: "ပြင်ဆင်ရန်",
   deleteRecord: "ဖျက်ရန်",
-  dateRangeLabel: "ထုံးထုတ်ရက်",
 
   // Modals & Dialogs
   detailModalTitle: "မှတ်တမ်း အသေးစိတ် အချက်အလက်",
@@ -101,11 +91,6 @@ const STRINGS = {
   successUpdate: "မှတ်တမ်းကို အောင်မြင်စွာ ပြင်ဆင်ပြီးပါပြီ။",
   successDelete: "မှတ်တမ်းကို အောင်မြင်စွာ ဖျက်လိုက်ပါပြီ။",
   errorGeneric: "မှားယွင်းမှု ရှိနေပါသည်။ ကျေးဇူးပြု၍ ထပ်မံကြိုးစားပါ။",
-  errorRequired: "လိုအပ်သော အချက်အလက်များကို ဖြည့်စွက်ပါ။",
-  errorExchangeRate: "ငွေလဲဈေးသည် သုညထက် ကြီးရပါမည်။",
-  errorNegativeKyat: "ကျပ်ငွေသည် သုည သို့မဟုတ် အပေါင်းကိန်း ဖြစ်ရပါမည်။",
-  exchangeRateInvalidHint: "ငွေလဲဈေးသည် သုညထက် ကြီးရပါမည်",
-  loading: "ဒေတာများ ရယူနေပါသည်...",
   noRecords: "မှတ်တမ်း မရှိသေးပါ။ အထက်ပါဖောင်တွင် မှတ်တမ်းသစ် ထည့်သွင်းပါ။",
   
   // Connection Status

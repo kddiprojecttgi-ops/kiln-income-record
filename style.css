@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@source "./index.html";
+@source "./script.js";
 
 body {
   font-family: 'Pyidaungsu', 'Inter', system-ui, -apple-system, sans-serif;
@@ -46,7 +48,7 @@ body {
 
 /* Card hover effects */
 .record-card {
-  transition: all 0.2s ease-in-out;
+  transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
 }
 .record-card:hover {
   transform: translateY(-2px);

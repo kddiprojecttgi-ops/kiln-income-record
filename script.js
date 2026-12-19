@@ -200,15 +200,16 @@ function saveLocalRecords(list) {
   }
 }
 
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 // Helper: Format Date & Time to exact 20-Jan-2026 00:00 format
 function formatDateTime(dateInput) {
   if (!dateInput) return "-";
   const date = new Date(dateInput);
   if (isNaN(date.getTime())) return dateInput;
 
-  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const day = String(date.getDate()).padStart(2, '0');
-  const month = months[date.getMonth()];
+  const month = MONTH_NAMES[date.getMonth()];
   const year = date.getFullYear();
   const hours = String(date.getHours()).padStart(2, '0');
   const minutes = String(date.getMinutes()).padStart(2, '0');
@@ -221,16 +222,14 @@ function formatDate(dateInput) {
   if (!dateInput) return "-";
   if (typeof dateInput === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateInput)) {
     const [y, m, d] = dateInput.split('-');
-    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    const month = months[parseInt(m, 10) - 1];
+    const month = MONTH_NAMES[parseInt(m, 10) - 1];
     return `${d}-${month}-${y}`;
   }
   const date = new Date(dateInput);
   if (isNaN(date.getTime())) return dateInput;
 
-  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const day = String(date.getDate()).padStart(2, '0');
-  const month = months[date.getMonth()];
+  const month = MONTH_NAMES[date.getMonth()];
   const year = date.getFullYear();
 
   return `${day}-${month}-${year}`;
@@ -357,13 +356,6 @@ function renderApp() {
           <div class="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
             <i class="fa-solid fa-file-lines text-xl"></i>
           </div>
-        </div>
-
-        <!-- Hidden summary elements to preserve DOM element references for updateDashboardSummaries -->
-        <div class="hidden">
-          <span id="stat-total-lime-qty">0</span>
-          <span id="stat-total-mmk">0</span>
-          <span id="stat-total-lime-price">0</span>
         </div>
 
         <!-- 2. Total Collect Amount -->
@@ -760,7 +752,7 @@ function renderApp() {
     <!-- 4. iOS Install Guide Modal -->
     <div id="modal-ios-install" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
       <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-4 text-center">
-        <img src="/apple-touch-icon.png" alt="${STRINGS.appTitle}" class="w-16 h-16 rounded-2xl mx-auto shadow-md border border-slate-100" />
+        <img src="/apple-touch-icon.png" alt="${STRINGS.appTitle}" loading="lazy" decoding="async" class="w-16 h-16 rounded-2xl mx-auto shadow-md border border-slate-100" />
         <h3 class="font-bold text-slate-900 text-lg">${STRINGS.iosInstallTitle}</h3>
         <div class="text-left text-xs sm:text-sm text-slate-600 space-y-2.5 bg-slate-50 p-4 rounded-xl border border-slate-200">
           <p class="flex items-start gap-2">
@@ -856,10 +848,10 @@ function calculateValues() {
   // C. ထင်းဖိုး = ထင်းဖိုး × ထင်းစီးရေ
   const calcWood = woodRate * woodQty;
 
-  // D. ဖိုဆရာခ = entered value directly
+  // D. အခြားကုန်ကျစရိတ် (ဖိုဆရာခအပါ) = entered value directly
   const calcFurnace = furnaceFee;
 
-  // E. စုစုပေါင်း (MMK) = လုပ်သားခ + ကျောက်ဖိုး + ထင်းဖိုး + ဖိုဆရာခ
+  // E. စုစုပေါင်း (MMK) = လုပ်သားခ + ကျောက်ဖိုး + ထင်းဖိုး + အခြားကုန်ကျစရိတ် (ဖိုဆရာခအပါ)
   const calcTotalMmK = calcWorker + calcStone + calcWood + calcFurnace;
 
   // F. ထုံးဖိုး (TBH) = စုစုပေါင်းဖန် × ထုံးဈေး(၁ ဖန်)
@@ -884,15 +876,51 @@ function calculateValues() {
   if (elLimePrice) elLimePrice.textContent = formatNumber(calcLimePriceTBH);
   if (elCollect) elCollect.textContent = formatNumber(calcCollectAmount);
   if (elCollectLabel) elCollectLabel.textContent = STRINGS.calculatedCollectAmount;
+}
+
+// Shared metric calculator for stored records
+function computeRecordMetrics(r) {
+  const limeQty = parseFloat(r.lime_quantity) || 0;
+  const totalFanSum = computeTotalFanSum(r);
+  const workerRate = parseFloat(r.worker_rate) || 0;
+  const workerCalcQty = parseFloat(r.worker_calc_qty) || 0;
+  const stoneRate = parseFloat(r.stone_rate) || 0;
+  const stoneQty = parseFloat(r.stone_quantity) || 0;
+  const woodRate = parseFloat(r.wood_rate) || 0;
+  const woodQty = parseFloat(r.wood_quantity) || 0;
+  const furnaceFee = parseFloat(r.furnace_fee) || 0;
+  const limePrice = parseFloat(r.lime_price) || 0;
+  const exchangeRate = parseFloat(r.exchange_rate) || 0;
+  const hasKyat = r.kyat_amount !== null && r.kyat_amount !== undefined && r.kyat_amount !== '';
+  const kyatAmount = hasKyat ? parseFloat(r.kyat_amount) || 0 : 0;
+
+  const calcWorker = workerRate * workerCalcQty;
+  const calcStone = stoneRate * stoneQty;
+  const calcWood = woodRate * woodQty;
+  const calcTotalMmK = calcWorker + calcStone + calcWood + furnaceFee;
+  const calcLimePrice = totalFanSum * limePrice;
+  const calcCollect = calculateCollectAmount(calcLimePrice, calcTotalMmK, exchangeRate, r.kyat_amount);
 
   return {
+    limeQty,
+    totalFanSum,
+    workerRate,
+    workerCalcQty,
+    stoneRate,
+    stoneQty,
+    woodRate,
+    woodQty,
+    furnaceFee,
+    limePrice,
+    exchangeRate,
+    hasKyat,
+    kyatAmount,
     calcWorker,
     calcStone,
     calcWood,
-    calcFurnace,
     calcTotalMmK,
-    calcLimePriceTBH,
-    calcCollectAmount
+    calcLimePrice,
+    calcCollect
   };
 }
 
@@ -923,19 +951,7 @@ async function fetchRecords() {
       // Check if table public.income_records does not exist (PGRST205)
       if (error.code === 'PGRST205' || (error.message && error.message.includes('income_records'))) {
         console.warn("Supabase table 'income_records' does not exist yet. Operating in local fallback mode.");
-        isSupabaseTableMissing = true;
-        if (missingBanner) missingBanner.classList.remove('hidden');
-        if (statusPill) {
-          statusPill.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span> ${STRINGS.supabaseTableMissing}`;
-          statusPill.className = "inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200";
-        }
-        records = mergeFanMetaList(getLocalRecords());
-        renderRecordsList(records);
-        updateDashboardSummaries(records);
-        if (!editingId) {
-          const noField = document.getElementById('field-record-no');
-          if (noField) noField.value = generateNextRecordNo();
-        }
+        handleTableMissingFallback();
         return;
       }
 
@@ -991,49 +1007,17 @@ function handleTableMissingFallback() {
 // Update Dashboard Summaries
 function updateDashboardSummaries(dataList) {
   const totalRecords = dataList.length;
-  let totalLimeQty = 0;
-  let totalMmK = 0;
-  let totalLimePriceTBH = 0;
   let totalCollectTBH = 0;
 
   dataList.forEach(r => {
-    const limeQty = parseFloat(r.lime_quantity) || 0;
-    const totalFanSum = computeTotalFanSum(r);
-    const workerRate = parseFloat(r.worker_rate) || 0;
-    const workerCalcQty = parseFloat(r.worker_calc_qty) || 0;
-    const stoneRate = parseFloat(r.stone_rate) || 0;
-    const stoneQty = parseFloat(r.stone_quantity) || 0;
-    const woodRate = parseFloat(r.wood_rate) || 0;
-    const woodQty = parseFloat(r.wood_quantity) || 0;
-    const furnaceFee = parseFloat(r.furnace_fee) || 0;
-    const limePrice = parseFloat(r.lime_price) || 0;
-    const exchangeRate = parseFloat(r.exchange_rate) || 0;
-
-    const calcWorker = workerRate * workerCalcQty;
-    const calcStone = stoneRate * stoneQty;
-    const calcWood = woodRate * woodQty;
-    const calcTotalMmK = calcWorker + calcStone + calcWood + furnaceFee;
-    const calcLimePrice = totalFanSum * limePrice;
-
-    const calcCollect = calculateCollectAmount(calcLimePrice, calcTotalMmK, exchangeRate, r.kyat_amount);
-
-    totalLimeQty += limeQty;
-    totalMmK += calcTotalMmK;
-    totalLimePriceTBH += calcLimePrice;
-    totalCollectTBH += calcCollect;
+    totalCollectTBH += computeRecordMetrics(r).calcCollect;
   });
 
   const statRecords = document.getElementById('stat-total-records');
-  const statLimeQty = document.getElementById('stat-total-lime-qty');
-  const statMmK = document.getElementById('stat-total-mmk');
-  const statLimePrice = document.getElementById('stat-total-lime-price');
   const statCollect = document.getElementById('stat-total-collect');
   const countBadge = document.getElementById('records-count-badge');
 
   if (statRecords) statRecords.textContent = formatNumber(totalRecords, 0);
-  if (statLimeQty) statLimeQty.textContent = formatNumber(totalLimeQty, 0);
-  if (statMmK) statMmK.textContent = formatNumber(totalMmK) + " K";
-  if (statLimePrice) statLimePrice.textContent = formatNumber(totalLimePriceTBH) + " TBH";
   if (statCollect) statCollect.textContent = formatNumber(totalCollectTBH) + " TBH";
   if (countBadge) countBadge.textContent = totalRecords;
 }
@@ -1056,25 +1040,16 @@ function renderRecordsList(dataList) {
   }
 
   container.innerHTML = dataList.map(r => {
-    const limeQty = parseFloat(r.lime_quantity) || 0;
-    const totalFanSum = computeTotalFanSum(r);
-    const workerRate = parseFloat(r.worker_rate) || 0;
-    const workerCalcQty = parseFloat(r.worker_calc_qty) || 0;
-    const stoneRate = parseFloat(r.stone_rate) || 0;
-    const stoneQty = parseFloat(r.stone_quantity) || 0;
-    const woodRate = parseFloat(r.wood_rate) || 0;
-    const woodQty = parseFloat(r.wood_quantity) || 0;
-    const furnaceFee = parseFloat(r.furnace_fee) || 0;
-    const limePrice = parseFloat(r.lime_price) || 0;
-    const exchangeRate = parseFloat(r.exchange_rate) || 0;
-
-    const calcWorker = workerRate * workerCalcQty;
-    const calcStone = stoneRate * stoneQty;
-    const calcWood = woodRate * woodQty;
-    const calcTotalMmK = calcWorker + calcStone + calcWood + furnaceFee;
-    const calcLimePrice = totalFanSum * limePrice;
-
-    const calcCollect = calculateCollectAmount(calcLimePrice, calcTotalMmK, exchangeRate, r.kyat_amount);
+    const {
+      limeQty,
+      furnaceFee,
+      calcWorker,
+      calcStone,
+      calcWood,
+      calcTotalMmK,
+      calcLimePrice,
+      calcCollect
+    } = computeRecordMetrics(r);
 
     return `
       <div class="record-card bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between space-y-4">
@@ -1395,23 +1370,23 @@ window.editRecord = function(id) {
   }
 };
 
+// Modal Visibility Helper
+function setModalVisibility(modalId, isOpen) {
+  const modal = document.getElementById(modalId);
+  if (!modal) return;
+  modal.classList.toggle('hidden', !isOpen);
+  modal.classList.toggle('flex', isOpen);
+}
+
 // Delete Confirmation
 window.confirmDeleteRecord = function(id) {
   currentDeletingId = id;
-  const modal = document.getElementById('modal-delete');
-  if (modal) {
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
-  }
+  setModalVisibility('modal-delete', true);
 };
 
 window.closeDeleteModal = function() {
   currentDeletingId = null;
-  const modal = document.getElementById('modal-delete');
-  if (modal) {
-    modal.classList.remove('flex');
-    modal.classList.add('hidden');
-  }
+  setModalVisibility('modal-delete', false);
 };
 
 async function executeDelete() {
@@ -1449,27 +1424,27 @@ window.openDetailModal = function(id) {
   const r = records.find(item => item.id === id);
   if (!r) return;
 
-  const limeQty = parseFloat(r.lime_quantity) || 0;
-  const totalFanSum = computeTotalFanSum(r);
-  const workerRate = parseFloat(r.worker_rate) || 0;
-  const workerCalcQty = parseFloat(r.worker_calc_qty) || 0;
-  const stoneRate = parseFloat(r.stone_rate) || 0;
-  const stoneQty = parseFloat(r.stone_quantity) || 0;
-  const woodRate = parseFloat(r.wood_rate) || 0;
-  const woodQty = parseFloat(r.wood_quantity) || 0;
-  const furnaceFee = parseFloat(r.furnace_fee) || 0;
-  const limePrice = parseFloat(r.lime_price) || 0;
-  const exchangeRate = parseFloat(r.exchange_rate) || 0;
-  const hasKyat = r.kyat_amount !== null && r.kyat_amount !== undefined && r.kyat_amount !== '';
-  const kyatAmount = hasKyat ? parseFloat(r.kyat_amount) || 0 : 0;
-
-  const calcWorker = workerRate * workerCalcQty;
-  const calcStone = stoneRate * stoneQty;
-  const calcWood = woodRate * woodQty;
-  const calcTotalMmK = calcWorker + calcStone + calcWood + furnaceFee;
-  const calcLimePrice = totalFanSum * limePrice;
-
-  const calcCollect = calculateCollectAmount(calcLimePrice, calcTotalMmK, exchangeRate, r.kyat_amount);
+  const {
+    limeQty,
+    totalFanSum,
+    workerRate,
+    workerCalcQty,
+    stoneRate,
+    stoneQty,
+    woodRate,
+    woodQty,
+    furnaceFee,
+    limePrice,
+    exchangeRate,
+    hasKyat,
+    kyatAmount,
+    calcWorker,
+    calcStone,
+    calcWood,
+    calcTotalMmK,
+    calcLimePrice,
+    calcCollect
+  } = computeRecordMetrics(r);
 
   const modalBody = document.getElementById('detail-modal-body');
   if (modalBody) {
@@ -1517,54 +1492,14 @@ window.openDetailModal = function(id) {
     `;
   }
 
-  const modal = document.getElementById('modal-detail');
-  if (modal) {
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
-  }
+  setModalVisibility('modal-detail', true);
 };
 
-window.closeDetailModal = function() {
-  const modal = document.getElementById('modal-detail');
-  if (modal) {
-    modal.classList.remove('flex');
-    modal.classList.add('hidden');
-  }
-};
-
-// SQL Modal
-window.openSqlModal = function() {
-  const modal = document.getElementById('modal-sql');
-  if (modal) {
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
-  }
-};
-
-window.closeSqlModal = function() {
-  const modal = document.getElementById('modal-sql');
-  if (modal) {
-    modal.classList.remove('flex');
-    modal.classList.add('hidden');
-  }
-};
-
-// iOS Install Guide Modal
-window.openIosInstallModal = function() {
-  const modal = document.getElementById('modal-ios-install');
-  if (modal) {
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
-  }
-};
-
-window.closeIosInstallModal = function() {
-  const modal = document.getElementById('modal-ios-install');
-  if (modal) {
-    modal.classList.remove('flex');
-    modal.classList.add('hidden');
-  }
-};
+window.closeDetailModal = () => setModalVisibility('modal-detail', false);
+window.openSqlModal = () => setModalVisibility('modal-sql', true);
+window.closeSqlModal = () => setModalVisibility('modal-sql', false);
+window.openIosInstallModal = () => setModalVisibility('modal-ios-install', true);
+window.closeIosInstallModal = () => setModalVisibility('modal-ios-install', false);
 
 // Search & Filter Handler
 function handleSearch(e) {
@@ -1600,19 +1535,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
   calcInputs.forEach(id => {
     const el = document.getElementById(id);
-    if (el) {
-      el.addEventListener('input', calculateValues);
-      el.addEventListener('change', calculateValues);
-    }
+    if (el) el.addEventListener('input', calculateValues);
   });
 
   // Auto-sum (8) to (13) fan inputs into total lime quantity
   FAN_FIELD_DEFS.forEach(({ id }) => {
     const el = document.getElementById(id);
-    if (el) {
-      el.addEventListener('input', syncTotalLimeFromFans);
-      el.addEventListener('change', syncTotalLimeFromFans);
-    }
+    if (el) el.addEventListener('input', syncTotalLimeFromFans);
   });
 
 
@@ -1664,10 +1593,14 @@ document.addEventListener('DOMContentLoaded', () => {
     btnConfirmDelete.addEventListener('click', executeDelete);
   }
 
-  // Search input
+  // Search input (debounced to avoid re-rendering on every keystroke)
   const searchInput = document.getElementById('search-input');
   if (searchInput) {
-    searchInput.addEventListener('input', handleSearch);
+    let searchTimer = null;
+    searchInput.addEventListener('input', (e) => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => handleSearch(e), 120);
+    });
   }
 
   // Collapsible form toggle listeners

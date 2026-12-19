@@ -12,7 +12,6 @@ let supabaseClient = null;
 try {
   if (typeof window.supabase !== 'undefined') {
     supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
-    console.log("Supabase client initialized successfully.");
   } else {
     console.error("Supabase CDN script not loaded.");
   }

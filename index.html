@@ -22,8 +22,10 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <!-- Preconnect to external origins -->
+    <link rel="preconnect" href="https://dpieotagixxxxsdwwxud.supabase.co" crossorigin />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
     <!-- FontAwesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
     <!-- Google Fonts - Pyidaungsu or Myanmar Unicode friendly -->
@@ -36,12 +38,12 @@
     <!-- App Container -->
     <div id="app" class="flex-1 flex flex-col"></div>
 
-    <!-- Supabase JS SDK -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    
+    <!-- Supabase JS SDK (deferred, preserves strict execution order) -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+
     <!-- Application Scripts -->
-    <script src="/strings.js"></script>
-    <script src="/supabase.js"></script>
+    <script src="/strings.js" defer></script>
+    <script src="/supabase.js" defer></script>
     <script src="/script.js" defer></script>
   </body>
 </html>
