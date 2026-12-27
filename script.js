@@ -76,20 +76,35 @@ function computeTotalFanSum(sourceObj) {
   }, 0);
 }
 
+const MAX_RESTORE_FILE_BYTES = 10 * 1024 * 1024;
+
+// Escape dynamic text before inserting into HTML template strings
+function escapeHtml(value) {
+  if (value === null || value === undefined) return '';
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function getFanMetaMap() {
   try {
     const raw = localStorage.getItem(FAN_META_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
+    const parsed = raw ? JSON.parse(raw) : null;
+    return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
   } catch (e) {
     return {};
   }
 }
 
 function saveFanMetaForRecord(recordNo, metaObj) {
-  if (recordNo === undefined || recordNo === null || Number.isNaN(recordNo)) return;
+  const num = parseInt(recordNo, 10);
+  if (!Number.isFinite(num) || num < 0) return;
   try {
     const map = getFanMetaMap();
-    map[String(recordNo)] = metaObj;
+    map[String(num)] = metaObj;
     localStorage.setItem(FAN_META_STORAGE_KEY, JSON.stringify(map));
   } catch (e) {
     console.warn("Fan meta storage write failed:", e);
@@ -99,7 +114,9 @@ function saveFanMetaForRecord(recordNo, metaObj) {
 function mergeFanMetaList(list) {
   const map = getFanMetaMap();
   return (list || []).map((item) => {
-    const fallback = map[String(item.record_no)] || {};
+    const numKey = parseInt(item.record_no, 10);
+    const metaKey = Number.isFinite(numKey) && numKey >= 0 ? String(numKey) : '';
+    const fallback = (metaKey && Object.prototype.hasOwnProperty.call(map, metaKey)) ? map[metaKey] : {};
     const merged = { ...item };
     FAN_FIELD_DEFS.forEach(({ key }) => {
       const remoteVal = item[key];
@@ -295,13 +312,17 @@ function renderApp() {
             <i class="fa-solid fa-download text-amber-600"></i>
             <span id="btn-pwa-install-text">${STRINGS.installApp}</span>
           </button>
+          <button id="btn-backup-restore" class="px-3 py-2 text-xs sm:text-sm font-medium text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition flex items-center gap-2">
+            <i class="fa-solid fa-file-arrow-down text-emerald-600"></i>
+            <span class="hidden md:inline">${STRINGS.backupRestoreBtn}</span>
+          </button>
           <button id="btn-sql-guide" class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition flex items-center gap-2">
             <i class="fa-solid fa-database text-blue-600"></i>
             <span class="hidden sm:inline">${STRINGS.sqlSetupGuide}</span>
           </button>
-          <button id="btn-refresh" class="px-3 py-2 text-xs sm:text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition shadow-xs flex items-center gap-2">
-            <i class="fa-solid fa-rotate"></i>
-            <span class="hidden sm:inline">${STRINGS.refresh}</span>
+          <button id="btn-refresh" class="px-3 py-2 text-xs sm:text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-75 disabled:cursor-wait rounded-lg transition shadow-xs flex items-center gap-2">
+            <i id="btn-refresh-icon" class="fa-solid fa-rotate"></i>
+            <span id="btn-refresh-label" class="hidden sm:inline">${STRINGS.refresh}</span>
           </button>
         </div>
       </div>
@@ -735,7 +756,7 @@ function renderApp() {
         </div>
         <p class="text-xs text-slate-600 leading-relaxed">${STRINGS.sqlModalDesc}</p>
         <div class="relative">
-          <pre class="bg-slate-900 text-emerald-400 p-4 rounded-xl text-xs font-mono overflow-x-auto max-h-72 selection:bg-blue-600"><code>${STRINGS.sqlScriptContent}</code></pre>
+          <pre class="bg-slate-900 text-emerald-400 p-4 rounded-xl text-xs font-mono overflow-x-auto max-h-72 selection:bg-blue-600"><code>${escapeHtml(STRINGS.sqlScriptContent)}</code></pre>
         </div>
         <div class="flex items-center justify-between pt-2 border-t border-slate-200">
           <button id="btn-copy-sql" class="px-4 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 font-medium rounded-xl transition text-xs flex items-center gap-2">
@@ -767,6 +788,105 @@ function renderApp() {
         <button onclick="closeIosInstallModal()" class="w-full px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl transition text-sm">
           ${STRINGS.close}
         </button>
+      </div>
+    </div>
+
+    <!-- 5. JSON Backup & Restore Modal -->
+    <div id="modal-backup" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+      <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-5 max-h-[90vh] overflow-y-auto">
+        <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+          <h3 class="font-bold text-slate-900 text-lg flex items-center gap-2">
+            <i class="fa-solid fa-box-archive text-emerald-600"></i>
+            ${STRINGS.backupModalTitle}
+          </h3>
+          <button onclick="closeBackupModal()" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        <!-- Backup Section -->
+        <div class="bg-emerald-50/60 border border-emerald-200 rounded-xl p-4 space-y-3">
+          <div>
+            <h4 class="font-bold text-emerald-900 text-sm flex items-center gap-2">
+              <i class="fa-solid fa-download text-emerald-600"></i>
+              ${STRINGS.backupSectionTitle}
+            </h4>
+            <p class="text-xs text-emerald-800/85 mt-1 leading-relaxed">${STRINGS.backupSectionDesc}</p>
+          </div>
+          <div class="flex items-center justify-between text-xs bg-white/80 rounded-lg px-3 py-2 border border-emerald-100">
+            <span class="text-slate-600">${STRINGS.backupCountLabel}</span>
+            <strong id="backup-current-count" class="text-emerald-700 text-sm">0</strong>
+          </div>
+          <button type="button" id="btn-download-backup" class="w-full px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl transition text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm">
+            <i class="fa-solid fa-file-export"></i>
+            ${STRINGS.backupDownloadBtn}
+          </button>
+        </div>
+
+        <!-- Restore Section -->
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3.5">
+          <div>
+            <h4 class="font-bold text-slate-900 text-sm flex items-center gap-2">
+              <i class="fa-solid fa-upload text-blue-600"></i>
+              ${STRINGS.restoreSectionTitle}
+            </h4>
+            <p class="text-xs text-slate-600 mt-1 leading-relaxed">${STRINGS.restoreSectionDesc}</p>
+          </div>
+
+          <div class="space-y-2">
+            <p class="text-xs font-semibold text-slate-700">${STRINGS.restoreModeLabel}</p>
+            <label class="flex items-start gap-2.5 p-2.5 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-blue-300 transition">
+              <input type="radio" name="restore-mode" value="merge" checked class="mt-0.5 accent-blue-600" />
+              <div class="text-xs">
+                <span class="font-semibold text-slate-800 block">${STRINGS.restoreModeMerge}</span>
+                <span class="text-slate-500 leading-relaxed">${STRINGS.restoreModeMergeDesc}</span>
+              </div>
+            </label>
+            <label class="flex items-start gap-2.5 p-2.5 bg-white border border-slate-200 rounded-xl cursor-pointer hover:border-rose-300 transition">
+              <input type="radio" name="restore-mode" value="replace" class="mt-0.5 accent-rose-600" />
+              <div class="text-xs">
+                <span class="font-semibold text-rose-700 block">${STRINGS.restoreModeReplace}</span>
+                <span class="text-slate-500 leading-relaxed">${STRINGS.restoreModeReplaceDesc}</span>
+              </div>
+            </label>
+          </div>
+
+          <div class="space-y-2">
+            <label for="input-restore-file" class="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-white border border-dashed border-slate-300 hover:border-blue-400 hover:bg-blue-50/40 text-slate-700 rounded-xl cursor-pointer transition text-xs sm:text-sm font-medium">
+              <i class="fa-solid fa-folder-open text-blue-600"></i>
+              <span>${STRINGS.restoreSelectFile}</span>
+            </label>
+            <input type="file" id="input-restore-file" accept=".json,application/json" class="hidden" />
+            <div id="restore-file-status" class="hidden rounded-lg px-3 py-2 text-xs leading-relaxed border"></div>
+          </div>
+
+          <button type="button" id="btn-run-restore" disabled class="w-full px-4 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold rounded-xl transition text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm">
+            <i class="fa-solid fa-rotate-left"></i>
+            <span id="btn-run-restore-text">${STRINGS.restoreRunBtn}</span>
+          </button>
+        </div>
+
+        <div class="flex justify-end pt-2 border-t border-slate-200">
+          <button onclick="closeBackupModal()" class="px-5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-xl transition text-sm">
+            ${STRINGS.close}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Reload Progress Overlay -->
+    <div id="reload-loading-overlay" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop" role="status" aria-live="polite">
+      <div class="bg-white rounded-2xl max-w-xs w-full p-6 shadow-2xl border border-slate-200 text-center space-y-4">
+        <div class="relative w-16 h-16 mx-auto flex items-center justify-center">
+          <div class="w-16 h-16 rounded-full border-4 border-slate-200 border-t-blue-600 animate-spin"></div>
+          <span id="reload-percent-text" class="absolute text-sm font-bold text-blue-700 tabular-nums">0%</span>
+        </div>
+        <div class="space-y-1">
+          <h4 id="reload-status-text" class="font-bold text-slate-900 text-sm">${STRINGS.reloadingTitle}</h4>
+        </div>
+        <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
+          <div id="reload-progress-bar" class="h-full bg-gradient-to-r from-blue-500 to-emerald-500 rounded-full transition-all duration-150 ease-out" style="width: 0%;"></div>
+        </div>
       </div>
     </div>
 
@@ -931,11 +1051,33 @@ function generateNextRecordNo() {
   return maxNo + 1;
 }
 
-// Fetch Records from Supabase (with automatic graceful fallback)
-async function fetchRecords() {
+function setConnectionStatus(isConnected) {
+  isSupabaseTableMissing = !isConnected;
   const statusPill = document.getElementById('connection-status-pill');
   const missingBanner = document.getElementById('banner-table-missing');
+  if (missingBanner) missingBanner.classList.toggle('hidden', isConnected);
+  if (statusPill) {
+    statusPill.innerHTML = isConnected
+      ? `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> ${STRINGS.supabaseConnected}`
+      : `<span class="w-2 h-2 rounded-full bg-amber-500"></span> ${STRINGS.supabaseTableMissing}`;
+    statusPill.className = isConnected
+      ? "inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"
+      : "inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200";
+  }
+}
 
+function syncRecordsToUI(list) {
+  records = list;
+  renderRecordsList(records);
+  updateDashboardSummaries(records);
+  if (!editingId) {
+    const noField = document.getElementById('field-record-no');
+    if (noField) noField.value = generateNextRecordNo();
+  }
+}
+
+// Fetch Records from Supabase (with automatic graceful fallback)
+async function fetchRecords() {
   if (!window.supabaseClient) {
     handleTableMissingFallback();
     return;
@@ -948,7 +1090,6 @@ async function fetchRecords() {
       .order('record_no', { ascending: false });
 
     if (error) {
-      // Check if table public.income_records does not exist (PGRST205)
       if (error.code === 'PGRST205' || (error.message && error.message.includes('income_records'))) {
         console.warn("Supabase table 'income_records' does not exist yet. Operating in local fallback mode.");
         handleTableMissingFallback();
@@ -957,29 +1098,14 @@ async function fetchRecords() {
 
       console.error("Supabase query error:", error);
       showToast(STRINGS.errorGeneric, 'error');
-      records = mergeFanMetaList(getLocalRecords());
-      renderRecordsList(records);
-      updateDashboardSummaries(records);
+      syncRecordsToUI(mergeFanMetaList(getLocalRecords()));
       return;
     }
 
-    // Table exists and connected!
-    isSupabaseTableMissing = false;
-    if (missingBanner) missingBanner.classList.add('hidden');
-    if (statusPill) {
-      statusPill.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> ${STRINGS.supabaseConnected}`;
-      statusPill.className = "inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200";
-    }
-
-    records = mergeFanMetaList(data || []);
-    saveLocalRecords(records); // cache locally as well
-    renderRecordsList(records);
-    updateDashboardSummaries(records);
-
-    if (!editingId) {
-      const noField = document.getElementById('field-record-no');
-      if (noField) noField.value = generateNextRecordNo();
-    }
+    setConnectionStatus(true);
+    const merged = mergeFanMetaList(data || []);
+    saveLocalRecords(merged);
+    syncRecordsToUI(merged);
   } catch (err) {
     console.error("Fetch exception:", err);
     handleTableMissingFallback();
@@ -987,20 +1113,65 @@ async function fetchRecords() {
 }
 
 function handleTableMissingFallback() {
-  isSupabaseTableMissing = true;
-  const statusPill = document.getElementById('connection-status-pill');
-  if (statusPill) {
-    statusPill.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span> ${STRINGS.supabaseTableMissing}`;
-    statusPill.className = "inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200";
-  }
-  const missingBanner = document.getElementById('banner-table-missing');
-  if (missingBanner) missingBanner.classList.remove('hidden');
-  records = mergeFanMetaList(getLocalRecords());
-  renderRecordsList(records);
-  updateDashboardSummaries(records);
-  if (!editingId) {
-    const noField = document.getElementById('field-record-no');
-    if (noField) noField.value = generateNextRecordNo();
+  setConnectionStatus(false);
+  syncRecordsToUI(mergeFanMetaList(getLocalRecords()));
+}
+
+// Reload with Percentage Progress Animation
+let isReloading = false;
+
+function updateReloadProgress(percent, statusText) {
+  const safePercent = Math.max(0, Math.min(100, Math.round(percent)));
+  const percentEl = document.getElementById('reload-percent-text');
+  const barEl = document.getElementById('reload-progress-bar');
+  const statusEl = document.getElementById('reload-status-text');
+  const btnLabel = document.getElementById('btn-refresh-label');
+
+  if (percentEl) percentEl.textContent = `${safePercent}%`;
+  if (barEl) barEl.style.width = `${safePercent}%`;
+  if (statusText && statusEl) statusEl.textContent = statusText;
+  if (btnLabel) btnLabel.textContent = `${safePercent}%`;
+}
+
+async function handleReloadWithProgress() {
+  if (isReloading) return;
+  isReloading = true;
+
+  const btnRefresh = document.getElementById('btn-refresh');
+  const btnRefreshIcon = document.getElementById('btn-refresh-icon');
+  const btnRefreshLabel = document.getElementById('btn-refresh-label');
+
+  if (btnRefresh) btnRefresh.disabled = true;
+  if (btnRefreshIcon) btnRefreshIcon.classList.add('fa-spin');
+
+  let currentPercent = 8;
+  updateReloadProgress(currentPercent, STRINGS.reloadingTitle);
+  setModalVisibility('reload-loading-overlay', true);
+
+  const progressTimer = setInterval(() => {
+    if (currentPercent < 86) {
+      const step = currentPercent < 50 ? 9 : currentPercent < 75 ? 5 : 2;
+      currentPercent = Math.min(86, currentPercent + step);
+      updateReloadProgress(currentPercent);
+    }
+  }, 90);
+
+  try {
+    await fetchRecords();
+    clearInterval(progressTimer);
+    currentPercent = 96;
+    updateReloadProgress(currentPercent);
+    await new Promise(resolve => setTimeout(resolve, 120));
+    updateReloadProgress(100, STRINGS.reloadingDone);
+    await new Promise(resolve => setTimeout(resolve, 260));
+    showToast(STRINGS.refreshSuccess, 'info');
+  } finally {
+    clearInterval(progressTimer);
+    setModalVisibility('reload-loading-overlay', false);
+    if (btnRefresh) btnRefresh.disabled = false;
+    if (btnRefreshIcon) btnRefreshIcon.classList.remove('fa-spin');
+    if (btnRefreshLabel) btnRefreshLabel.textContent = STRINGS.refresh;
+    isReloading = false;
   }
 }
 
@@ -1056,22 +1227,22 @@ function renderRecordsList(dataList) {
         <!-- Top bar: No & Dates -->
         <div>
           <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-            <span class="px-3 py-1 bg-blue-50 text-blue-700 font-bold text-xs rounded-xl">No. ${r.record_no}</span>
-            <span class="text-xs text-slate-500 font-medium">${formatDate(r.created_at)}</span>
+            <span class="px-3 py-1 bg-blue-50 text-blue-700 font-bold text-xs rounded-xl">No. ${escapeHtml(r.record_no)}</span>
+            <span class="text-xs text-slate-500 font-medium">${escapeHtml(formatDate(r.created_at))}</span>
           </div>
           
           <div class="mt-3 space-y-1.5 text-xs text-slate-600">
             <div class="flex items-center gap-2">
               <i class="fa-regular fa-clock text-blue-500 w-4"></i>
-              <span>စရက်: <strong class="text-slate-800">${formatDateTime(r.start_datetime)}</strong></span>
+              <span>စရက်: <strong class="text-slate-800">${escapeHtml(formatDateTime(r.start_datetime))}</strong></span>
             </div>
             <div class="flex items-center gap-2">
               <i class="fa-solid fa-clock-rotate-left text-rose-500 w-4"></i>
-              <span>ပိတ်ရက်: <strong class="text-slate-800">${formatDateTime(r.end_datetime)}</strong></span>
+              <span>ပိတ်ရက်: <strong class="text-slate-800">${escapeHtml(formatDateTime(r.end_datetime))}</strong></span>
             </div>
             <div class="flex items-center gap-2">
               <i class="fa-regular fa-calendar text-emerald-500 w-4"></i>
-              <span>ထုတ်ရက်: <strong class="text-slate-800">${formatDate(r.lime_start_date)} ~ ${formatDate(r.lime_end_date)}</strong></span>
+              <span>ထုတ်ရက်: <strong class="text-slate-800">${escapeHtml(formatDate(r.lime_start_date))} ~ ${escapeHtml(formatDate(r.lime_end_date))}</strong></span>
             </div>
           </div>
         </div>
@@ -1116,19 +1287,19 @@ function renderRecordsList(dataList) {
           </div>
         </div>
 
-        ${r.note ? `<p class="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg italic line-clamp-2"><i class="fa-regular fa-comment-dots text-slate-400 mr-1.5"></i>${r.note}</p>` : ''}
+        ${r.note ? `<p class="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg italic line-clamp-2"><i class="fa-regular fa-comment-dots text-slate-400 mr-1.5"></i>${escapeHtml(r.note)}</p>` : ''}
 
-        <!-- Card Actions -->
+        <!-- Card Actions (delegated click handler avoids inline attribute injection) -->
         <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-          <button onclick="openDetailModal('${r.id}')" class="px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition flex items-center gap-1">
+          <button type="button" data-action="detail" data-record-id="${escapeHtml(r.id)}" class="px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition flex items-center gap-1">
             <i class="fa-solid fa-eye text-blue-600"></i>
             ${STRINGS.viewDetails}
           </button>
-          <button onclick="editRecord('${r.id}')" class="px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition flex items-center gap-1">
+          <button type="button" data-action="edit" data-record-id="${escapeHtml(r.id)}" class="px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition flex items-center gap-1">
             <i class="fa-solid fa-pen"></i>
             ${STRINGS.editRecord}
           </button>
-          <button onclick="confirmDeleteRecord('${r.id}')" class="px-3 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg transition flex items-center gap-1">
+          <button type="button" data-action="delete" data-record-id="${escapeHtml(r.id)}" class="px-3 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg transition flex items-center gap-1">
             <i class="fa-solid fa-trash"></i>
             ${STRINGS.deleteRecord}
           </button>
@@ -1204,12 +1375,6 @@ async function handleFormSubmit(e) {
   try {
     if (!isSupabaseTableMissing && window.supabaseClient) {
       // Supabase is ready
-      const isMissingExtendedColumnError = (err) => {
-        if (!err) return false;
-        const msg = err.message || '';
-        return err.code === 'PGRST204' || err.code === '42703' || msg.includes('fan_') || msg.includes('worker_calc_qty');
-      };
-
       if (editingId) {
         let { error } = await window.supabaseClient
           .from('income_records')
@@ -1252,7 +1417,7 @@ async function handleFormSubmit(e) {
         showToast(STRINGS.successUpdate, 'success');
       } else {
         const newRecord = {
-          id: 'local_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
+          id: 'local_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
           created_at: new Date().toISOString(),
           ...payload
         };
@@ -1260,31 +1425,23 @@ async function handleFormSubmit(e) {
         showToast(STRINGS.successSaveLocal, 'info');
       }
       saveLocalRecords(localList);
-      records = localList;
-      renderRecordsList(records);
-      updateDashboardSummaries(records);
+      syncRecordsToUI(localList);
       resetForm();
       toggleFormCollapse(false);
     }
   } catch (err) {
     console.error("Save error:", err);
-    // If Supabase table missing error during insert:
     if (err.code === 'PGRST205' || (err.message && err.message.includes('income_records'))) {
-      isSupabaseTableMissing = true;
-      const missingBanner = document.getElementById('banner-table-missing');
-      if (missingBanner) missingBanner.classList.remove('hidden');
-      
+      setConnectionStatus(false);
       let localList = getLocalRecords();
       const newRecord = {
-        id: 'local_' + Date.now(),
+        id: 'local_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
         created_at: new Date().toISOString(),
         ...payload
       };
       localList.unshift(newRecord);
       saveLocalRecords(localList);
-      records = localList;
-      renderRecordsList(records);
-      updateDashboardSummaries(records);
+      syncRecordsToUI(localList);
       resetForm();
       toggleFormCollapse(false);
       showToast(STRINGS.successSaveLocal, 'info');
@@ -1407,9 +1564,7 @@ async function executeDelete() {
       let localList = getLocalRecords();
       localList = localList.filter(item => item.id !== currentDeletingId);
       saveLocalRecords(localList);
-      records = localList;
-      renderRecordsList(records);
-      updateDashboardSummaries(records);
+      syncRecordsToUI(localList);
       showToast(STRINGS.successDelete, 'success');
       closeDeleteModal();
     }
@@ -1452,12 +1607,12 @@ window.openDetailModal = function(id) {
       <div class="space-y-3">
         <div class="flex justify-between items-center bg-slate-50 p-3 rounded-xl">
           <span class="font-semibold text-slate-600">${STRINGS.recordNo}</span>
-          <span class="font-bold text-blue-600 text-base">No. ${r.record_no}</span>
+          <span class="font-bold text-blue-600 text-base">No. ${escapeHtml(r.record_no)}</span>
         </div>
         <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-xl">
-          <div><strong class="text-slate-500 block">${STRINGS.startDatetime}</strong> ${formatDateTime(r.start_datetime)}</div>
-          <div><strong class="text-slate-500 block">${STRINGS.endDatetime}</strong> ${formatDateTime(r.end_datetime)}</div>
-          <div class="col-span-2 pt-1 border-t border-slate-200"><strong class="text-slate-500 block">${STRINGS.limeStartDate} မှ ထိ</strong> ${formatDate(r.lime_start_date)} ~ ${formatDate(r.lime_end_date)}</div>
+          <div><strong class="text-slate-500 block">${STRINGS.startDatetime}</strong> ${escapeHtml(formatDateTime(r.start_datetime))}</div>
+          <div><strong class="text-slate-500 block">${STRINGS.endDatetime}</strong> ${escapeHtml(formatDateTime(r.end_datetime))}</div>
+          <div class="col-span-2 pt-1 border-t border-slate-200"><strong class="text-slate-500 block">${STRINGS.limeStartDate} မှ ထိ</strong> ${escapeHtml(formatDate(r.lime_start_date))} ~ ${escapeHtml(formatDate(r.lime_end_date))}</div>
         </div>
         <div class="grid grid-cols-2 gap-2 text-xs bg-blue-50/50 p-3 rounded-xl border border-blue-100">
           <div><strong class="text-slate-500 block">${STRINGS.fan8Qty}</strong> ${formatNumber(parseFloat(r.fan_8_qty) || 0)}</div>
@@ -1487,7 +1642,7 @@ window.openDetailModal = function(id) {
           <div class="flex justify-between font-bold text-slate-900"><span>${STRINGS.calculatedLimePriceTBH}:</span><span class="text-amber-700">${formatNumber(calcLimePrice)} TBH</span></div>
           <div class="flex justify-between font-bold text-slate-900"><span>${STRINGS.calculatedCollectAmount}:</span><span class="text-emerald-700 font-extrabold">${formatNumber(calcCollect)} TBH</span></div>
         </div>
-        ${r.note ? `<div class="bg-slate-50 p-3 rounded-xl"><strong class="text-slate-500 block text-xs mb-1">${STRINGS.note}</strong><p class="text-xs text-slate-800 italic">${r.note}</p></div>` : ''}
+        ${r.note ? `<div class="bg-slate-50 p-3 rounded-xl"><strong class="text-slate-500 block text-xs mb-1">${STRINGS.note}</strong><p class="text-xs text-slate-800 italic">${escapeHtml(r.note)}</p></div>` : ''}
       </div>
     `;
   }
@@ -1500,6 +1655,350 @@ window.openSqlModal = () => setModalVisibility('modal-sql', true);
 window.closeSqlModal = () => setModalVisibility('modal-sql', false);
 window.openIosInstallModal = () => setModalVisibility('modal-ios-install', true);
 window.closeIosInstallModal = () => setModalVisibility('modal-ios-install', false);
+
+// Shared helper to detect missing extended fan/worker columns in older Supabase tables
+function isMissingExtendedColumnError(err) {
+  if (!err) return false;
+  const msg = err.message || '';
+  return err.code === 'PGRST204' || err.code === '42703' || msg.includes('fan_') || msg.includes('worker_calc_qty');
+}
+
+// JSON Backup & Restore State & Helpers
+let pendingRestoreRecords = null;
+
+function setRestoreStatus(message, isError = false) {
+  const statusEl = document.getElementById('restore-file-status');
+  if (!statusEl) return;
+  if (!message) {
+    statusEl.classList.add('hidden');
+    statusEl.textContent = '';
+    return;
+  }
+  statusEl.textContent = message;
+  statusEl.className = isError
+    ? 'rounded-lg px-3 py-2 text-xs leading-relaxed border bg-rose-50 border-rose-200 text-rose-700'
+    : 'rounded-lg px-3 py-2 text-xs leading-relaxed border bg-blue-50 border-blue-200 text-blue-800';
+}
+
+function resetRestoreUI() {
+  pendingRestoreRecords = null;
+  const fileInput = document.getElementById('input-restore-file');
+  if (fileInput) fileInput.value = '';
+  const runBtn = document.getElementById('btn-run-restore');
+  if (runBtn) runBtn.disabled = true;
+  const runBtnText = document.getElementById('btn-run-restore-text');
+  if (runBtnText) runBtnText.textContent = STRINGS.restoreRunBtn;
+  setRestoreStatus('');
+}
+
+window.openBackupModal = function() {
+  const countEl = document.getElementById('backup-current-count');
+  if (countEl) countEl.textContent = formatNumber(records.length, 0);
+  resetRestoreUI();
+  setModalVisibility('modal-backup', true);
+};
+
+window.closeBackupModal = function() {
+  resetRestoreUI();
+  setModalVisibility('modal-backup', false);
+};
+
+function sanitizeNumeric(val) {
+  const n = parseFloat(val);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function sanitizeNullableNumber(val) {
+  if (val === null || val === undefined || (typeof val === 'string' && val.trim() === '')) return null;
+  const n = parseFloat(val);
+  return Number.isFinite(n) ? n : null;
+}
+
+function sanitizeNullableString(val) {
+  if (val === null || val === undefined) return null;
+  const s = String(val).trim();
+  return s === '' ? null : s;
+}
+
+function normalizeBackupRecord(item) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+  const recordNo = parseInt(item.record_no, 10);
+  if (!Number.isFinite(recordNo) || recordNo < 0) return null;
+
+  const base = {
+    record_no: recordNo,
+    start_datetime: sanitizeNullableString(item.start_datetime),
+    end_datetime: sanitizeNullableString(item.end_datetime),
+    lime_start_date: sanitizeNullableString(item.lime_start_date),
+    lime_end_date: sanitizeNullableString(item.lime_end_date),
+    lime_quantity: sanitizeNumeric(item.lime_quantity),
+    worker_rate: sanitizeNumeric(item.worker_rate),
+    stone_rate: sanitizeNumeric(item.stone_rate),
+    stone_quantity: sanitizeNumeric(item.stone_quantity),
+    wood_rate: sanitizeNumeric(item.wood_rate),
+    wood_quantity: sanitizeNumeric(item.wood_quantity),
+    furnace_fee: sanitizeNumeric(item.furnace_fee),
+    lime_price: sanitizeNumeric(item.lime_price),
+    exchange_rate: sanitizeNumeric(item.exchange_rate),
+    kyat_amount: sanitizeNullableNumber(item.kyat_amount),
+    note: sanitizeNullableString(item.note),
+    created_at: sanitizeNullableString(item.created_at) || new Date().toISOString(),
+    updated_at: sanitizeNullableString(item.updated_at) || new Date().toISOString()
+  };
+
+  const extended = {
+    fan_8_qty: sanitizeNumeric(item.fan_8_qty),
+    fan_9_qty: sanitizeNumeric(item.fan_9_qty),
+    fan_10_qty: sanitizeNumeric(item.fan_10_qty),
+    fan_11_qty: sanitizeNumeric(item.fan_11_qty),
+    fan_12_qty: sanitizeNumeric(item.fan_12_qty),
+    fan_13_qty: sanitizeNumeric(item.fan_13_qty),
+    worker_calc_qty: sanitizeNumeric(item.worker_calc_qty)
+  };
+
+  return { base, extended, full: { ...base, ...extended } };
+}
+
+function handleDownloadBackup() {
+  if (!records || records.length === 0) {
+    showToast(STRINGS.backupNoRecords, 'info');
+    return;
+  }
+
+  const backupPayload = {
+    app: 'income-records',
+    version: 1,
+    exported_at: new Date().toISOString(),
+    record_count: records.length,
+    records: records.map(r => {
+      const normalized = normalizeBackupRecord(r);
+      return normalized ? { id: r.id, ...normalized.full } : r;
+    })
+  };
+
+  const blob = new Blob([JSON.stringify(backupPayload, null, 2)], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const now = new Date();
+  const dateStamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `income-records-backup-${dateStamp}.json`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+  showToast(STRINGS.backupSuccess, 'success');
+}
+
+async function handleRestoreFileChange(e) {
+  pendingRestoreRecords = null;
+  const runBtn = document.getElementById('btn-run-restore');
+  if (runBtn) runBtn.disabled = true;
+
+  const file = e.target.files?.[0];
+  if (!file) {
+    setRestoreStatus('');
+    return;
+  }
+
+  if (file.size > MAX_RESTORE_FILE_BYTES) {
+    setRestoreStatus(STRINGS.restoreFileTooLarge, true);
+    return;
+  }
+
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    const rawList = Array.isArray(parsed)
+      ? parsed
+      : (parsed && Array.isArray(parsed.records) ? parsed.records : null);
+
+    if (!rawList) {
+      setRestoreStatus(STRINGS.restoreInvalidFile, true);
+      return;
+    }
+
+    const normalizedList = rawList.map(normalizeBackupRecord).filter(Boolean);
+    if (normalizedList.length === 0) {
+      setRestoreStatus(STRINGS.restoreEmptyFile, true);
+      return;
+    }
+
+    // Deduplicate by record_no (keep latest occurrence in file)
+    const dedupMap = new Map();
+    normalizedList.forEach(entry => {
+      dedupMap.set(entry.base.record_no, entry);
+    });
+    pendingRestoreRecords = Array.from(dedupMap.values()).sort((a, b) => b.base.record_no - a.base.record_no);
+
+    setRestoreStatus(`${file.name} — မှန်ကန်သည့် မှတ်တမ်း ${pendingRestoreRecords.length} ခု တွေ့ရှိပါသည်။`, false);
+    if (runBtn) runBtn.disabled = false;
+  } catch (err) {
+    console.error('JSON restore parse error:', err);
+    setRestoreStatus(STRINGS.restoreInvalidFile, true);
+  }
+}
+
+function applyLocalRestore(entries, mode) {
+  const now = Date.now();
+  const makeLocalRecord = (entry, existingId) => ({
+    id: existingId || `local_${now}_${entry.base.record_no}_${Math.random().toString(36).slice(2, 6)}`,
+    ...entry.full
+  });
+
+  let nextList = [];
+  if (mode === 'replace') {
+    const newMetaMap = {};
+    entries.forEach(entry => {
+      newMetaMap[String(entry.base.record_no)] = entry.extended;
+    });
+    try {
+      localStorage.setItem(FAN_META_STORAGE_KEY, JSON.stringify(newMetaMap));
+    } catch (e) {
+      console.warn('Fan meta storage write failed:', e);
+    }
+    nextList = entries.map(entry => makeLocalRecord(entry));
+  } else {
+    const existingMap = new Map();
+    getLocalRecords().forEach(item => {
+      existingMap.set(Number(item.record_no), item);
+    });
+    entries.forEach(entry => {
+      const existing = existingMap.get(entry.base.record_no);
+      existingMap.set(entry.base.record_no, makeLocalRecord(entry, existing?.id));
+      saveFanMetaForRecord(entry.base.record_no, entry.extended);
+    });
+    nextList = Array.from(existingMap.values());
+  }
+
+  nextList.sort((a, b) => (Number(b.record_no) || 0) - (Number(a.record_no) || 0));
+  saveLocalRecords(nextList);
+  syncRecordsToUI(mergeFanMetaList(nextList));
+}
+
+async function handleExecuteRestore() {
+  if (!pendingRestoreRecords || pendingRestoreRecords.length === 0) return;
+
+  const mode = document.querySelector('input[name="restore-mode"]:checked')?.value === 'replace' ? 'replace' : 'merge';
+  const entries = pendingRestoreRecords;
+  const runBtn = document.getElementById('btn-run-restore');
+  const runBtnText = document.getElementById('btn-run-restore-text');
+  if (runBtn) runBtn.disabled = true;
+  if (runBtnText) runBtnText.textContent = STRINGS.restoreRunningBtn;
+
+  try {
+    if (!isSupabaseTableMissing && window.supabaseClient) {
+      // Persist extended metadata locally so fan/worker fields are never lost
+      const metaMap = mode === 'replace' ? {} : getFanMetaMap();
+      entries.forEach(entry => {
+        metaMap[String(entry.base.record_no)] = entry.extended;
+      });
+      try {
+        localStorage.setItem(FAN_META_STORAGE_KEY, JSON.stringify(metaMap));
+      } catch (e) {
+        console.warn('Fan meta storage write failed:', e);
+      }
+
+      let useBaseOnly = false;
+      const chunkSize = 100;
+
+      const insertChunked = async (list) => {
+        for (let i = 0; i < list.length; i += chunkSize) {
+          const chunk = list.slice(i, i + chunkSize);
+          const rows = chunk.map(entry => (useBaseOnly ? entry.base : entry.full));
+          let { error } = await window.supabaseClient.from('income_records').insert(rows);
+          if (error && !useBaseOnly && isMissingExtendedColumnError(error)) {
+            useBaseOnly = true;
+            const retry = await window.supabaseClient
+              .from('income_records')
+              .insert(chunk.map(entry => entry.base));
+            error = retry.error;
+          }
+          if (error) throw error;
+        }
+      };
+
+      if (mode === 'replace') {
+        const { data: existingRows, error: fetchErr } = await window.supabaseClient
+          .from('income_records')
+          .select('id');
+        if (fetchErr) throw fetchErr;
+
+        const existingIds = (existingRows || []).map(row => row.id).filter(Boolean);
+        for (let i = 0; i < existingIds.length; i += chunkSize) {
+          const idChunk = existingIds.slice(i, i + chunkSize);
+          const { error: delErr } = await window.supabaseClient
+            .from('income_records')
+            .delete()
+            .in('id', idChunk);
+          if (delErr) throw delErr;
+        }
+
+        await insertChunked(entries);
+      } else {
+        const { data: existingRows, error: fetchErr } = await window.supabaseClient
+          .from('income_records')
+          .select('id, record_no');
+        if (fetchErr) throw fetchErr;
+
+        const existingByNo = new Map();
+        (existingRows || []).forEach(row => {
+          existingByNo.set(Number(row.record_no), row.id);
+        });
+
+        const toInsert = [];
+        for (const entry of entries) {
+          const matchId = existingByNo.get(entry.base.record_no);
+          if (matchId) {
+            const payload = useBaseOnly ? entry.base : entry.full;
+            let { error: updErr } = await window.supabaseClient
+              .from('income_records')
+              .update(payload)
+              .eq('id', matchId);
+            if (updErr && !useBaseOnly && isMissingExtendedColumnError(updErr)) {
+              useBaseOnly = true;
+              const retry = await window.supabaseClient
+                .from('income_records')
+                .update(entry.base)
+                .eq('id', matchId);
+              updErr = retry.error;
+            }
+            if (updErr) throw updErr;
+          } else {
+            toInsert.push(entry);
+          }
+        }
+
+        if (toInsert.length > 0) {
+          await insertChunked(toInsert);
+        }
+      }
+
+      await fetchRecords();
+      window.closeBackupModal();
+      showToast(STRINGS.restoreSuccess.replace('{count}', String(entries.length)), 'success');
+    } else {
+      applyLocalRestore(entries, mode);
+      window.closeBackupModal();
+      showToast(STRINGS.restoreSuccessLocal.replace('{count}', String(entries.length)), 'info');
+    }
+  } catch (err) {
+    console.error('Restore error:', err);
+    if (err.code === 'PGRST205' || (err.message && err.message.includes('income_records'))) {
+      isSupabaseTableMissing = true;
+      handleTableMissingFallback();
+      applyLocalRestore(entries, mode);
+      window.closeBackupModal();
+      showToast(STRINGS.restoreSuccessLocal.replace('{count}', String(entries.length)), 'info');
+    } else {
+      showToast(STRINGS.restoreError, 'error');
+      setRestoreStatus(STRINGS.restoreError, true);
+      if (runBtn) runBtn.disabled = false;
+      if (runBtnText) runBtnText.textContent = STRINGS.restoreRunBtn;
+    }
+  }
+}
 
 // Search & Filter Handler
 function handleSearch(e) {
@@ -1563,13 +2062,41 @@ document.addEventListener('DOMContentLoaded', () => {
     btnCancel.addEventListener('click', resetForm);
   }
 
-  // Refresh button
+  // Refresh button with percentage loading animation
   const btnRefresh = document.getElementById('btn-refresh');
   if (btnRefresh) {
-    btnRefresh.addEventListener('click', async () => {
-      await fetchRecords();
-      showToast("စာရင်းများ အသစ်ပြန်လည် ရယူပြီးပါပြီ", 'info');
+    btnRefresh.addEventListener('click', handleReloadWithProgress);
+  }
+
+  // Delegated click listener for record card actions
+  const recordsContainer = document.getElementById('records-container');
+  if (recordsContainer) {
+    recordsContainer.addEventListener('click', (e) => {
+      const actionBtn = e.target.closest('button[data-action][data-record-id]');
+      if (!actionBtn) return;
+      const { action, recordId } = actionBtn.dataset;
+      if (action === 'detail') window.openDetailModal(recordId);
+      else if (action === 'edit') window.editRecord(recordId);
+      else if (action === 'delete') window.confirmDeleteRecord(recordId);
     });
+  }
+
+  // Backup & Restore button & modal controls
+  const btnBackupRestore = document.getElementById('btn-backup-restore');
+  if (btnBackupRestore) {
+    btnBackupRestore.addEventListener('click', window.openBackupModal);
+  }
+  const btnDownloadBackup = document.getElementById('btn-download-backup');
+  if (btnDownloadBackup) {
+    btnDownloadBackup.addEventListener('click', handleDownloadBackup);
+  }
+  const inputRestoreFile = document.getElementById('input-restore-file');
+  if (inputRestoreFile) {
+    inputRestoreFile.addEventListener('change', handleRestoreFileChange);
+  }
+  const btnRunRestore = document.getElementById('btn-run-restore');
+  if (btnRunRestore) {
+    btnRunRestore.addEventListener('click', handleExecuteRestore);
   }
 
   // SQL Guide button
@@ -1581,9 +2108,14 @@ document.addEventListener('DOMContentLoaded', () => {
   // Copy SQL button
   const btnCopySql = document.getElementById('btn-copy-sql');
   if (btnCopySql) {
-    btnCopySql.addEventListener('click', () => {
-      navigator.clipboard.writeText(STRINGS.sqlScriptContent);
-      showToast(STRINGS.sqlCopied, 'success');
+    btnCopySql.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(STRINGS.sqlScriptContent);
+        showToast(STRINGS.sqlCopied, 'success');
+      } catch (err) {
+        console.error('Clipboard write failed:', err);
+        showToast(STRINGS.copyError, 'error');
+      }
     });
   }
 

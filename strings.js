@@ -105,6 +105,36 @@ const STRINGS = {
   iosInstallStep2: "အောက်သို့ဆွဲချပြီး 'Add to Home Screen' ကို ရွေးချယ်ပါ။",
   offlineBanner: "အင်တာနက် ချိတ်ဆက်မှု ပြတ်တောက်နေပါသည် (Offline Mode)",
 
+  // JSON Backup & Restore
+  backupRestoreBtn: "Backup / Restore",
+  backupModalTitle: "JSON Backup & Restore",
+  backupSectionTitle: "ဒေတာ Backup သိမ်းဆည်းရန်",
+  backupSectionDesc: "လက်ရှိ ဝင်ငွေမှတ်တမ်းအားလုံးကို JSON ဖိုင်အဖြစ် ဒေါင်းလုဒ်ဆွဲ၍ သိမ်းဆည်းထားနိုင်ပါသည်။",
+  backupCountLabel: "လက်ရှိ မှတ်တမ်း အရေအတွက်:",
+  backupDownloadBtn: "JSON Backup ဒေါင်းလုဒ်ဆွဲမည်",
+  backupSuccess: "JSON Backup ဖိုင်ကို အောင်မြင်စွာ ဒေါင်းလုဒ်ဆွဲပြီးပါပြီ။",
+  backupNoRecords: "Backup လုပ်ရန် မှတ်တမ်း မရှိသေးပါ။",
+  restoreSectionTitle: "ဒေတာ Restore ပြန်လည်ထည့်သွင်းရန်",
+  restoreSectionDesc: "သိမ်းဆည်းထားသော JSON Backup ဖိုင်ကို ရွေးချယ်ပြီး ဒေတာများ ပြန်လည်ထည့်သွင်းနိုင်ပါသည်။",
+  restoreModeLabel: "Restore ပြုလုပ်မည့် ပုံစံ",
+  restoreModeMerge: "ပေါင်းထည့် / အပ်ဒိတ် (Merge)",
+  restoreModeMergeDesc: "လက်ရှိမှတ်တမ်းများကို မဖျက်ဘဲ အသစ်များထည့်၍ အမှတ်စဉ်တူများကို အပ်ဒိတ်လုပ်မည်။",
+  restoreModeReplace: "အားလုံးအစားထိုးမည် (Replace All)",
+  restoreModeReplaceDesc: "လက်ရှိမှတ်တမ်းအားလုံးကို ဖျက်ပြီး Backup ဖိုင်ထဲမှ ဒေတာများဖြင့် အစားထိုးမည်။",
+  restoreSelectFile: "JSON ဖိုင် ရွေးချယ်ရန်",
+  restoreRunBtn: "Restore ပြုလုပ်မည်",
+  restoreRunningBtn: "Restore လုပ်နေပါသည်...",
+  restoreInvalidFile: "JSON ဖိုင် ပုံစံ မှားယွင်းနေပါသည်။ မှန်ကန်သော Backup ဖိုင်ကို ရွေးချယ်ပါ။",
+  restoreEmptyFile: "ရွေးချယ်ထားသော ဖိုင်ထဲတွင် မှန်ကန်သည့် မှတ်တမ်း မရှိပါ။",
+  restoreSuccess: "မှတ်တမ်း {count} ခုကို အောင်မြင်စွာ Restore ပြုလုပ်ပြီးပါပြီ။",
+  restoreSuccessLocal: "မှတ်တမ်း {count} ခုကို Browser (Local မုဒ်) တွင် အောင်မြင်စွာ Restore ပြုလုပ်ပြီးပါပြီ။",
+  restoreError: "Restore ပြုလုပ်ရာတွင် မှားယွင်းမှု ရှိနေပါသည်။ ကျေးဇူးပြု၍ ထပ်မံကြိုးစားပါ။",
+  restoreFileTooLarge: "ဖိုင်အရွယ်အစား ကြီးမားနေပါသည်။ 10 MB ထက်မကျော်သော JSON ဖိုင်ကို ရွေးချယ်ပါ။",
+  reloadingTitle: "စာရင်းများ ပြန်လည်ရယူနေပါသည်...",
+  reloadingDone: "ပြီးဆုံးပါပြီ!",
+  refreshSuccess: "စာရင်းများ အသစ်ပြန်လည် ရယူပြီးပါပြီ။",
+  copyError: "ကူးယူ၍ မရနိုင်ပါ။ ကျေးဇူးပြု၍ ကိုယ်တိုင် select လုပ်ပြီး ကူးယူပါ။",
+
   // SQL Script
   sqlScriptContent: `-- ========================================================
 -- SUPABASE POSTGRESQL SETUP SCRIPT FOR INCOME RECORDS
